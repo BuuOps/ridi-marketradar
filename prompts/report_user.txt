@@ -1,0 +1,5 @@
+Create the report for domain {{DOMAIN_CODE}} ({{DOMAIN_NAME}}).
+Optional focus from the radar (ignore if empty): {{CLICK_FOCUS}}
+
+For the answering of this prompt use the following context extracted from the document collection:
+{{CONTEXT_JSON}}

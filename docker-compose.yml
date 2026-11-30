@@ -20,8 +20,15 @@ services:
       HOST: 0.0.0.0
       PORT: 8000
       DATA_SOURCES_URL: http://datasources:8001
+      # Report (optional): leave ANTHROPIC_API_KEY empty to only use "Prompt ansehen".
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      REPORT_AUTHOR: ${REPORT_AUTHOR:-Marktradar}
     ports:
-      - "8000:8000"
+      # Only reachable from this computer: this container may hold an LLM key.
+      - "127.0.0.1:8000:8000"
     depends_on:
       - datasources
     restart: unless-stopped

@@ -1,0 +1,102 @@
+[
+  {
+    "code": "T1",
+    "name": "Light and Electronics",
+    "scope": "LED, drivers, optics, spectrum, thermal and electronic components of luminaires",
+    "focus": "Which component or optics developments change luminaire design, cost or efficiency? What must production and test absorb?",
+    "evidence_expected": "component datasheets or roadmaps, efficacy and lifetime figures, supplier announcements, standards references",
+    "categories": "Technology; Research and adjacent industries",
+    "retrieval_query": "LED drivers optics spectrum luminaire electronics efficacy thermal management",
+    "label_de": "Licht & Elektronik"
+  },
+  {
+    "code": "T2",
+    "name": "Networking and Sensors",
+    "scope": "Standards, platforms, data and AI around connected lighting, wireless control and sensors",
+    "focus": "Can connectivity and sensing become a reusable capability instead of customer-specific solutions? Which standards matter?",
+    "evidence_expected": "standard texts and qualification rules, tender IDs and awards, patent numbers, market figures, sensor comparisons, installed-adoption data",
+    "categories": "Technology; Customer needs; Renovation and market demand",
+    "retrieval_query": "wireless lighting control interoperability standards sensors connected luminaires IoT",
+    "label_de": "Vernetzung & Sensorik"
+  },
+  {
+    "code": "T3",
+    "name": "Materials and Manufacturing",
+    "scope": "Materials, recycling, production processes, repairability",
+    "focus": "Which material or process changes affect cost, compliance or product design? What does repairability require?",
+    "evidence_expected": "material specifications, recycling or repair rules, supplier data, process comparisons, cost figures",
+    "categories": "Technology; Future regulation/product requirements; Research and adjacent industries",
+    "retrieval_query": "recycled materials luminaire housing manufacturing process repairability circular design",
+    "label_de": "Material & Fertigung"
+  },
+  {
+    "code": "M1",
+    "name": "Demand",
+    "scope": "Projects, tenders, funding, construction activity",
+    "focus": "Where is demand arising and which requirements recur? Which funding or project types matter for RIDI ranges?",
+    "evidence_expected": "named tenders and awards, funding programmes with amounts and deadlines, construction volumes, regional data",
+    "categories": "Customer needs; Renovation and market demand",
+    "retrieval_query": "tenders procurement funding renovation construction projects lighting demand",
+    "label_de": "Nachfrage"
+  },
+  {
+    "code": "M2",
+    "name": "Customer Needs",
+    "scope": "Requirements of planners and customers: illuminance, glare, human-centric lighting",
+    "focus": "Which customer requirements are changing and which product properties do they touch?",
+    "evidence_expected": "planner guidelines, customer interviews, tender specifications, standard values, survey data",
+    "categories": "Customer needs; Labour-related customer needs",
+    "retrieval_query": "planner requirements illuminance glare human centric lighting customer specification",
+    "label_de": "Kundenbedarf"
+  },
+  {
+    "code": "M3",
+    "name": "Business Models",
+    "scope": "Market structure, acquisitions, light-as-a-service",
+    "focus": "Which business or market-structure changes affect RIDI's position, channels or offers?",
+    "evidence_expected": "named transactions, company reports, pricing or contract models, market-share figures",
+    "categories": "Market structure and trade; Customer needs",
+    "retrieval_query": "light as a service acquisition lighting industry market structure business model",
+    "label_de": "Geschäftsmodelle"
+  },
+  {
+    "code": "L",
+    "name": "Regulation",
+    "scope": "Laws, standards, directives, procurement rules",
+    "focus": "Which rules apply or will apply to RIDI products, from when, and what must change?",
+    "evidence_expected": "legal text with article and date, application deadlines, scope definitions, conformity procedures",
+    "categories": "Future regulation/product requirements",
+    "retrieval_query": "regulation directive standard compliance ecodesign cybersecurity procurement rules lighting",
+    "label_de": "Regulierung"
+  },
+  {
+    "code": "S",
+    "name": "Working World",
+    "scope": "Skilled labour, hybrid work, society",
+    "focus": "How do labour shortages or new work patterns change customer needs, installation or RIDI's own production?",
+    "evidence_expected": "labour statistics, installer surveys, office-use data, regional figures",
+    "categories": "Labour-related customer needs",
+    "retrieval_query": "skilled labour shortage installation hybrid work office use lighting",
+    "label_de": "Arbeitswelt"
+  },
+  {
+    "code": "E",
+    "name": "Supply Chain",
+    "scope": "Raw material prices, component availability, interest rates, energy",
+    "focus": "Which supply or cost shifts threaten availability or margins, and which alternatives exist?",
+    "evidence_expected": "price series, lead times, supplier notices, trade measures, named components",
+    "categories": "Market structure and trade; Technology",
+    "retrieval_query": "component availability lead times raw material prices supply chain energy costs interest rates",
+    "label_de": "Lieferkette"
+  },
+  {
+    "code": "CI",
+    "name": "Adjacent Industries",
+    "scope": "Neighbouring industries, technology transfer, wild cards",
+    "focus": "Which developments elsewhere could transfer to luminaires or disrupt the field?",
+    "evidence_expected": "named technologies or companies, transfer examples, pilot or market evidence from the adjacent field",
+    "categories": "Research and adjacent industries",
+    "retrieval_query": "adjacent industry technology transfer automotive horticulture healthcare innovation lighting",
+    "label_de": "Andere Branchen"
+  }
+]

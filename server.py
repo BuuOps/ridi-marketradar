@@ -6,18 +6,24 @@ from urllib.parse import urlsplit
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
+import report
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
 
-def search(q):
+def search_raw(q):
+    """Raw Qdrant points (id, score, payload) from the Data Sources container."""
     req = Request(
         DATA_SOURCES_URL + '/api/search',
         data=json.dumps({'q': q}).encode(),
         headers={'Content-Type': 'application/json', 'Accept': 'application/json'},
     )
     with build_opener(NoRedirect()).open(req, timeout=25) as response:
-        points = json.load(response).get('items', [])
+        return json.load(response).get('items', [])
+
+def search(q):
+    points = search_raw(q)
     items = []
     for point in points:
         p = point.get('payload') or {}
@@ -43,10 +49,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_data(200, 'text/html; charset=utf-8', Path(__file__).with_name('index.html').read_bytes())
         elif self.path == '/api/health':
             self.send_json(200, {'status': 'ok'})
+        elif self.path == '/api/report/config':
+            self.send_json(200, report.public_config())
         else:
             self.send_json(404, {'error': 'Not found'})
 
     def do_POST(self):
+        if self.path == '/api/report':
+            return self.post_report()
         if self.path != '/api/qdrant/search':
             return self.send_json(404, {'error': 'Not found'})
         if self.headers.get('Origin') not in (None, 'http://127.0.0.1:8000', 'http://localhost:8000'):
@@ -68,6 +78,38 @@ class Handler(BaseHTTPRequestHandler):
             self.log_error('Qdrant request failed: %s %s', type(exc).__name__, getattr(exc, 'code', ''))
             return self.send_json(502, {'error': 'Qdrant search unavailable'})
         self.send_json(200, {'items': items})
+
+    def post_report(self):
+        if self.headers.get('Origin') not in (None, 'http://127.0.0.1:8000', 'http://localhost:8000'):
+            return self.send_json(403, {'error': 'Invalid origin'})
+        if self.headers.get_content_type() != 'application/json':
+            return self.send_json(415, {'error': 'Expected JSON'})
+        try:
+            n = int(self.headers.get('Content-Length', '0'))
+            if not 0 < n <= 4096:
+                raise ValueError
+            b = json.loads(self.rfile.read(n))
+            cfg = report.public_config()
+            req = {
+                'domain': b.get('domain'),
+                'focus': str(b.get('focus') or '').strip()[:300],
+                'language': b.get('language') or 'English',
+                'context': b.get('context') or 'qdrant',
+                'mode': b.get('mode') or 'prompt',
+                'author': str(b.get('author') or cfg['author']).strip()[:60] or cfg['author'],
+                'version': cfg['version'],
+                'top_k': int(b.get('top_k') or 10),
+            }
+            if req['domain'] not in {d['code'] for d in cfg['domains']}: raise ValueError
+            if req['language'] not in report.LANGUAGES: raise ValueError
+            if req['context'] not in ('qdrant', 'sample') or req['mode'] not in ('prompt', 'report'): raise ValueError
+            if not 3 <= req['top_k'] <= 20: raise ValueError
+        except (ValueError, TypeError, AttributeError):
+            return self.send_json(400, {'error': 'Invalid request'})
+        try:
+            self.send_json(200, report.run(req, search_raw))
+        except report.ReportError as exc:
+            self.send_json(exc.status, {'error': exc.message})
 
 if __name__ == '__main__':
     DATA_SOURCES_URL = os.environ.get('DATA_SOURCES_URL', 'http://127.0.0.1:8001').strip().rstrip('/')

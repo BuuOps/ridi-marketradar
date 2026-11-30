@@ -6869,5 +6869,277 @@ document.addEventListener('DOMContentLoaded', boot);
   });
 })();
 </script>
+<!-- ======================================================================
+     REPORT (Bericht je Domäne): own block, independent of the app script above.
+     Server: GET /api/report/config, POST /api/report. Prompts: prompts/. See README.
+     ====================================================================== -->
+<style>
+dialog.report-dlg {
+  width: min(64rem, calc(100vw - 2rem)); height: min(52rem, calc(100dvh - 3rem)); margin: auto; padding: 0; overflow: hidden;
+  border: 0; border-radius: var(--radius-xl); background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-pop);
+}
+dialog.report-dlg[open] { display: flex; flex-direction: column; animation: pop-in var(--duration-normal) var(--ease-out); }
+dialog.report-dlg::backdrop { background: var(--color-overlay); }
+.rp-head { display: flex; align-items: flex-start; gap: 0.75rem; padding: 1.25rem 1.5rem 1rem; border-bottom: 1px solid var(--color-border-subtle); }
+.rp-head > div { flex: 1; min-width: 0; }
+.rp-head h2 { font-size: var(--text-xl); margin: 0; }
+.rp-sub { margin: 0.25rem 0 0; font-size: var(--text-sm); color: var(--color-text-muted); }
+.rp-close { display: inline-flex; align-items: center; gap: 0.35rem; }
+.rp-scroll { flex: 1; overflow: auto; }
+.rp-sec { padding: 1.25rem 1.5rem; }
+.rp-sec + .rp-sec { border-top: 1px solid var(--color-border-subtle); }
+.rp-sec h3 { font-size: var(--text-lg); margin: 0 0 1rem; }
+.rp-form { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.rp-form label { display: grid; gap: 0.4rem; font-size: var(--text-sm); color: var(--color-text-subtle); font-weight: 500; }
+.rp-form .rp-full { grid-column: 1 / -1; }
+.rp-form label[hidden] { display: none; }
+.rp-form .input, .rp-form .select { min-height: 3rem; border-radius: var(--radius-lg); font-size: var(--text-md); }
+.rp-cta { display: flex; align-items: center; justify-content: center; gap: 0.6rem; width: 100%; min-height: 3.25rem; margin-top: 1.25rem; border-radius: var(--radius-lg); font-size: var(--text-md); font-weight: 600; }
+.rp-cta svg, .rp-close svg { flex: none; }
+.rp-sub-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 0.75rem; }
+.rp-status { font-size: var(--text-sm); color: var(--color-text-muted); }
+.rp-status.is-error { color: var(--color-danger-text); }
+.rp-pills { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+.rp-pills button { border: 0; border-radius: 999px; padding: 0.35rem 0.9rem; font-size: var(--text-sm); font-weight: 600; color: var(--color-text); background: var(--color-bg-subtle); cursor: pointer; }
+.rp-pills button[aria-selected="true"] { color: var(--color-brand); background: color-mix(in srgb, var(--color-brand) 18%, transparent); }
+.rp-out { border-radius: var(--radius-lg); background: var(--color-bg-subtle); padding: 1rem 1.25rem; min-height: 6rem; }
+.rp-empty { display: flex; align-items: center; gap: 0.6rem; font-size: var(--text-lg); font-weight: 600; margin: 0 0 0.5rem; }
+.rp-empty svg { color: var(--color-success); flex: none; }
+.rp-down { position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 1px solid var(--color-border-subtle); background: var(--color-surface-raised); color: var(--color-text); display: grid; place-items: center; cursor: pointer; box-shadow: var(--shadow-2); }
+.rp-down[hidden] { display: none; }
+@media (max-width: 40rem) { .rp-form { grid-template-columns: 1fr; } }
+.rp-md h1 { font-size: var(--text-2xl); margin: 0 0 0.5rem; }
+.rp-md h2 { font-size: var(--text-xl); margin: 1.5rem 0 0.5rem; }
+.rp-md h3 { font-size: var(--text-lg); margin: 1.25rem 0 0.5rem; }
+.rp-md h4 { font-size: var(--text-md); margin: 1rem 0 0.25rem; }
+.rp-md p, .rp-md ul { margin: 0.5rem 0; }
+.rp-md ul { padding-left: 1.25rem; }
+.rp-md table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: var(--text-sm); }
+.rp-md th, .rp-md td { text-align: left; vertical-align: top; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--color-border-subtle); }
+.rp-md th { background: var(--color-bg-subtle); font-weight: 600; }
+.rp-md code { font-family: var(--font-mono); font-size: 0.9em; background: var(--color-bg-subtle); padding: 0 0.25rem; border-radius: var(--radius-xs); }
+.rp-pre { width: 100%; min-height: 12rem; font-family: var(--font-mono); font-size: var(--text-xs); line-height: 1.5; white-space: pre-wrap; }
+.rp-hint { color: var(--color-text-muted); font-size: var(--text-sm); margin: 0.25rem 0 0.75rem; }
+dialog.report-dlg { position: fixed; }
+.rp-chip { position: fixed; z-index: 540; right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); box-shadow: var(--shadow-2); }
+</style>
+
+<dialog class="report-dlg" id="report" aria-labelledby="rp-title">
+  <div class="rp-head">
+    <div><h2 id="rp-title">Bericht</h2><p class="rp-sub" id="rp-subtitle"></p></div>
+    <button type="button" class="btn btn--ghost btn--sm rp-close" id="rp-close" aria-label="Schließen"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span id="rp-close-t">Schließen</span></button>
+  </div>
+  <div class="rp-scroll" id="rp-scroll">
+    <section class="rp-sec">
+      <h3 id="rp-h-config">Konfiguration</h3>
+      <div class="rp-form">
+        <label class="rp-full"><span id="rp-l-domain">Domäne</span><select class="select" id="rp-domain"></select></label>
+        <label class="rp-full"><span id="rp-l-focus">Fokus (optional)</span><input class="input" id="rp-focus" maxlength="300" autocomplete="off"></label>
+        <label><span id="rp-l-ctx">Kontext</span><select class="select" id="rp-ctx"></select></label>
+        <label><span id="rp-l-lang">Berichtssprache</span><select class="select" id="rp-lang"></select></label>
+        <label class="rp-full" hidden><span id="rp-l-author">Autor</span><input class="input" id="rp-author" maxlength="60" autocomplete="off"></label>
+      </div>
+      <button type="button" class="btn btn--primary rp-cta" id="rp-run"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg><span id="rp-run-t">Bericht erstellen</span></button>
+      <div class="rp-sub-actions">
+        <button type="button" class="btn btn--ghost btn--sm" id="rp-prompt">Prompt ansehen</button>
+        <span class="rp-status" id="rp-status" role="status"></span>
+      </div>
+    </section>
+    <section class="rp-sec">
+      <h3 id="rp-h-out">Ergebnis</h3>
+      <div class="rp-pills" role="tablist">
+        <button type="button" role="tab" id="rp-t-report" aria-selected="true" data-tab="report">Bericht</button>
+        <button type="button" role="tab" id="rp-t-prompt" aria-selected="false" data-tab="prompt">Prompt</button>
+        <button type="button" role="tab" id="rp-t-context" aria-selected="false" data-tab="context">Kontext</button>
+      </div>
+      <div class="rp-out">
+        <section id="rp-p-report" role="tabpanel"></section>
+        <section id="rp-p-prompt" role="tabpanel" hidden></section>
+        <section id="rp-p-context" role="tabpanel" hidden></section>
+      </div>
+    </section>
+  </div>
+  <button type="button" class="rp-down" id="rp-down" hidden aria-label="Down"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
+</dialog>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const dlg = $('report');
+  const de = () => document.documentElement.lang !== 'en';
+  const TXT = {
+    de: { title: 'Bericht erstellen', sub: 'RIDI Development Radar · Berichtsgenerator', hConfig: 'Konfiguration', hOut: 'Ergebnis', readyT: 'Bericht bereit', domain: 'Domäne', focus: 'Fokus (optional)', ctx: 'Kontext', lang: 'Berichtssprache', author: 'Autor', close: 'Schließen',
+          prompt: 'Prompt ansehen', run: 'Bericht erstellen', tReport: 'Bericht', tPrompt: 'Prompt', tCtx: 'Kontext', ctxQ: 'Qdrant (live)', ctxS: 'Beispielkontext (Bericht Networking and Sensors)',
+          chip: (n) => 'Bericht: ' + n, working: 'Läuft …', noLlm: 'Kein KI-Zugang eingerichtet. „Prompt ansehen“ funktioniert trotzdem: Prompt kopieren und in einen Chat einfügen.',
+          empty: 'Hier erscheint dein Bericht. „Bericht erstellen“ startet ihn, „Prompt ansehen“ zeigt nur den Prompt.', copy: 'Kopieren', copied: 'Kopiert', dl: 'Als Markdown speichern',
+          sys: 'Systemprompt', usr: 'Nutzernachricht', all: 'Alles kopieren', cut: 'Die Antwort wurde abgeschnitten (Token-Limit). LLM_MAX_TOKENS erhöhen.',
+          records: (n, s) => n + ' Treffer, Quelle: ' + s, none: 'Keine Treffer gefunden.', err: 'Fehler: ', noServer: (c) => 'Der Server kennt die Berichtsfunktion nicht (' + c + ').',
+          noServerHelp: 'Der laufende Server ist noch die alte Version. Neue Dateien (server.py, report.py, Ordner prompts) übernehmen und neu starten: docker compose up --build. Prüfen: http://localhost:8000/api/report/config muss JSON zeigen.', ready: 'Prompt erstellt.', done: (m) => 'Fertig' + (m ? ' (' + m + ')' : '') + '.' },
+    en: { title: 'Generate Report', sub: 'RIDI Development Radar · Report Generator', hConfig: 'Report Configuration', hOut: 'Generated Output', readyT: 'Report ready', domain: 'Domain', focus: 'Focus (optional)', ctx: 'Context', lang: 'Report language', author: 'Author', close: 'Close',
+          prompt: 'Show prompt', run: 'Generate Report', tReport: 'Report', tPrompt: 'Prompt', tCtx: 'Context', ctxQ: 'Qdrant (live)', ctxS: 'Sample context (Networking and Sensors report)',
+          chip: (n) => 'Report: ' + n, working: 'Working …', noLlm: 'No LLM access configured. “Show prompt” still works: copy the prompt into a chat.',
+          empty: 'Your generated report will appear here. “Generate Report” runs it, “Show prompt” only shows the prompt.', copy: 'Copy', copied: 'Copied', dl: 'Save as Markdown',
+          sys: 'System prompt', usr: 'User message', all: 'Copy all', cut: 'The answer was cut off (token limit). Raise LLM_MAX_TOKENS.',
+          records: (n, s) => n + ' records, source: ' + s, none: 'No records found.', err: 'Error: ', noServer: (c) => 'The server does not know the report function (' + c + ').',
+          noServerHelp: 'The running server is still the old version. Copy the new files (server.py, report.py, folder prompts) and restart: docker compose up --build. Check: http://localhost:8000/api/report/config must show JSON.', ready: 'Prompt created.', done: (m) => 'Done' + (m ? ' (' + m + ')' : '') + '.' },
+  };
+  const T = () => (de() ? TXT.de : TXT.en);
+  let cfg = null, lastDom = null, lastReport = '', lastVersion = '';
+
+  // ---- Markdown (small, safe: everything is escaped first; only http/https links)
+  const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const inline = (s) => esc(s)
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  const cells = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+  function md(src) {
+    const lines = src.replace(/\r/g, '').split('\n'); const out = []; let i = 0;
+    while (i < lines.length) {
+      const l = lines[i];
+      if (!l.trim()) { i++; continue; }
+      let m;
+      if ((m = l.match(/^(#{1,4})\s+(.*)$/))) { out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); i++; continue; }
+      if (l.trim().startsWith('|') && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+        const head = cells(l); i += 2; const rows = [];
+        while (i < lines.length && lines[i].trim().startsWith('|')) { rows.push(cells(lines[i])); i++; }
+        out.push('<div style="overflow-x:auto"><table><thead><tr>' + head.map((c) => `<th>${inline(c)}</th>`).join('') + '</tr></thead><tbody>'
+          + rows.map((r) => '<tr>' + r.map((c) => `<td>${inline(c)}</td>`).join('') + '</tr>').join('') + '</tbody></table></div>'); continue;
+      }
+      if (/^\s*[-*]\s+/.test(l)) {
+        const items = [];
+        while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) { items.push(lines[i].replace(/^\s*[-*]\s+/, '')); i++; }
+        out.push('<ul>' + items.map((x) => `<li>${inline(x)}</li>`).join('') + '</ul>'); continue;
+      }
+      const para = [];
+      while (i < lines.length && lines[i].trim() && !/^(#{1,4}\s|\s*[-*]\s|\s*\|)/.test(lines[i])) { para.push(lines[i]); i++; }
+      if (!para.length) { para.push(lines[i]); i++; }
+      out.push(`<p>${inline(para.join(' '))}</p>`);
+    }
+    return out.join('\n');
+  }
+
+  // ---- UI helpers
+  const status = (msg, isErr) => { const s = $('rp-status'); s.textContent = msg || ''; s.classList.toggle('is-error', !!isErr); };
+  function applyText() {
+    const t = T();
+    $('rp-title').textContent = t.title; $('rp-subtitle').textContent = t.sub; $('rp-h-config').textContent = t.hConfig; $('rp-h-out').textContent = t.hOut; $('rp-l-domain').textContent = t.domain; $('rp-l-focus').textContent = t.focus; $('rp-l-ctx').textContent = t.ctx;
+    $('rp-l-lang').textContent = t.lang; $('rp-l-author').textContent = t.author; $('rp-close-t').textContent = t.close; $('rp-close').setAttribute('aria-label', t.close);
+    $('rp-prompt').textContent = t.prompt; $('rp-run-t').textContent = t.run;
+    $('rp-t-report').textContent = t.tReport; $('rp-t-prompt').textContent = t.tPrompt; $('rp-t-context').textContent = t.tCtx;
+    const ctx = $('rp-ctx'); const v = ctx.value || 'qdrant';
+    ctx.innerHTML = `<option value="qdrant">${esc(t.ctxQ)}</option><option value="sample">${esc(t.ctxS)}</option>`; ctx.value = v;
+  }
+  function fillConfig() {
+    const sel = $('rp-domain'); const keep = sel.value;
+    sel.innerHTML = cfg.domains.map((d) => `<option value="${esc(d.code)}">${esc(d.code)} · ${esc(de() ? d.label_de : d.name)}</option>`).join('');
+    if (keep) sel.value = keep;
+    $('rp-lang').innerHTML = cfg.languages.map((l) => `<option>${esc(l)}</option>`).join('');
+    $('rp-author').value = cfg.author; // field is hidden: author comes from REPORT_AUTHOR (.env)
+    $('rp-run').disabled = !cfg.llm.configured;
+    $('rp-run').title = cfg.llm.configured ? '' : T().noLlm;
+  }
+  function tab(name) {
+    for (const b of dlg.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
+    for (const n of ['report', 'prompt', 'context']) $('rp-p-' + n).hidden = n !== name;
+  }
+  async function load() {
+    if (cfg) return true;
+    try { const r = await fetch('/api/report/config'); if (!r.ok) throw new Error(String(r.status)); cfg = await r.json(); fillConfig(); return true; }
+    catch (e) { status(T().err + T().noServer(e.message), true); return false; }
+  }
+  async function open(code) {
+    applyText();
+    if (!dlg.open) dlg.showModal();
+    if (!(await load())) { $('rp-run').disabled = $('rp-prompt').disabled = true; $('rp-p-report').innerHTML = `<p class="rp-hint">${esc(T().noServerHelp)}</p>`; scrollState(); return; }
+    $('rp-prompt').disabled = false;
+    fillConfig();
+    if (code && cfg.domains.some((d) => d.code === code)) $('rp-domain').value = code;
+    if (!lastReport) $('rp-p-report').innerHTML = `<p class="rp-empty"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 14l2 2 4-4"/></svg>${esc(T().readyT)}</p><p class="rp-hint">${esc(T().empty)}</p>` + (cfg.llm.configured ? '' : `<p class="rp-hint">${esc(T().noLlm)}</p>`);
+    scrollState();
+  }
+  const scr = $('rp-scroll'), down = $('rp-down');
+  function scrollState() { down.hidden = !(scr.scrollHeight - scr.scrollTop - scr.clientHeight > 48); }
+  scr.addEventListener('scroll', scrollState);
+  down.addEventListener('click', () => scr.scrollTo({ top: scr.scrollHeight, behavior: 'smooth' }));
+  new MutationObserver(scrollState).observe($('rp-p-report').parentElement, { childList: true, subtree: true, attributes: true });
+  window.addEventListener('resize', scrollState);
+  const copy = async (txt, btn) => { try { await navigator.clipboard.writeText(txt); const o = btn.textContent; btn.textContent = T().copied; setTimeout(() => { btn.textContent = o; }, 1200); } catch {} };
+
+  function showPrompt(p) {
+    const t = T(); const box = $('rp-p-prompt');
+    box.innerHTML = `<div class="row"><button type="button" class="btn btn--sm" id="rp-copy-all">${esc(t.all)}</button></div>
+      <h3 class="rp-hint" style="margin-top:1rem">${esc(t.sys)}</h3><textarea class="input rp-pre" readonly id="rp-ta-sys"></textarea>
+      <h3 class="rp-hint" style="margin-top:1rem">${esc(t.usr)}</h3><textarea class="input rp-pre" readonly id="rp-ta-usr" style="min-height:20rem"></textarea>`;
+    $('rp-ta-sys').value = p.system; $('rp-ta-usr').value = p.user;
+    $('rp-copy-all').onclick = (e) => copy('SYSTEM PROMPT:\n' + p.system + '\n\n---\n\nUSER MESSAGE:\n' + p.user, e.target);
+  }
+  function showContext(c) {
+    const t = T();
+    $('rp-p-context').innerHTML = `<p class="rp-hint">${esc(t.records(c.count, c.source === 'sample' ? t.ctxS : t.ctxQ))}</p>` + (c.records.length
+      ? '<div style="overflow-x:auto"><table class="rp-md" style="width:100%"><thead><tr><th>ID</th><th>chunk_id</th><th>Source</th><th>Category</th><th>Score</th></tr></thead><tbody>'
+        + c.records.map((r) => `<tr><td>${esc(String(r.id))}</td><td>${esc(r.chunk_id || '')}</td><td>${esc(r.source || '')}</td><td>${esc(r.category || '')}</td><td>${r.score != null ? Number(r.score).toFixed(3) : ''}</td></tr>`).join('') + '</tbody></table></div>'
+      : `<p>${esc(t.none)}</p>`);
+  }
+  function showReport(res) {
+    const t = T(); const box = $('rp-p-report');
+    lastReport = res.report || '';
+    box.innerHTML = (res.truncated ? `<p class="rp-hint" style="color:var(--color-warning-text)">${esc(t.cut)}</p>` : '')
+      + '<div class="row" style="margin-bottom:.5rem"><button type="button" class="btn btn--sm" id="rp-copy-md"></button><button type="button" class="btn btn--sm" id="rp-dl-md"></button></div>'
+      + `<div class="rp-md">${md(lastReport)}</div>`;
+    $('rp-copy-md').textContent = t.copy; $('rp-dl-md').textContent = t.dl;
+    $('rp-copy-md').onclick = (e) => copy(lastReport, e.target);
+    $('rp-dl-md').onclick = () => {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lastReport + '\n\n<!-- prompt-version: ' + lastVersion + ' -->\n'], { type: 'text/markdown' }));
+      a.download = `RIDI-Radar-${$('rp-domain').value}-${new Date().toISOString().slice(0, 10)}.md`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    };
+  }
+
+  let busy = false;
+  async function go(mode) {
+    if (busy) return; busy = true; const t = T();
+    const body = { domain: $('rp-domain').value, focus: $('rp-focus').value, language: $('rp-lang').value, context: $('rp-ctx').value, author: $('rp-author').value, mode };
+    $('rp-prompt').disabled = $('rp-run').disabled = true; status(t.working);
+    try {
+      const r = await fetch('/api/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const res = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(res.error || String(r.status));
+      lastVersion = res.prompt_version || ''; showPrompt(res.prompt); showContext(res.context);
+      if (mode === 'report') { showReport(res); tab('report'); status(t.done(res.model) + ' Prompt ' + lastVersion); }
+      else { tab('prompt'); status(t.ready + ' Prompt ' + lastVersion); }
+    } catch (e) { status(t.err + e.message, true); }
+    finally { busy = false; $('rp-prompt').disabled = false; $('rp-run').disabled = !(cfg && cfg.llm.configured); }
+  }
+
+  // ---- Entry points: header button, and a chip after a click on a radar domain
+  const header = document.querySelector('.header-tools');
+  const openBtn = document.createElement('button');
+  openBtn.type = 'button'; openBtn.className = 'btn btn--ghost'; openBtn.id = 'report-open';
+  const setOpenLabel = () => { openBtn.textContent = de() ? 'Bericht' : 'Report'; };
+  setOpenLabel();
+  header?.insertBefore(openBtn, $('search-open'));
+  new MutationObserver(() => { setOpenLabel(); applyText(); if (cfg) fillConfig(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  openBtn.addEventListener('click', () => open(lastDom));
+
+  let chip = null;
+  function syncChip() {
+    const sel = document.querySelector('.seg-label[aria-pressed="true"]');
+    const code = sel && sel.dataset.dom;
+    if (!code) { chip?.remove(); chip = null; return; }
+    lastDom = code;
+    const name = (document.querySelector(`.seg-label[data-dom="${code}"]`)?.getAttribute('aria-label') || code).split(/[,:·]/)[0];
+    if (!chip) { chip = document.createElement('button'); chip.type = 'button'; chip.className = 'btn btn--primary rp-chip'; chip.addEventListener('click', () => open(lastDom)); document.body.append(chip); }
+    chip.textContent = T().chip(name);
+  }
+  document.addEventListener('click', (ev) => { if (ev.target.closest('.seg-label, .seg')) setTimeout(syncChip, 150); }, true);
+
+  $('rp-prompt').addEventListener('click', () => go('prompt'));
+  $('rp-run').addEventListener('click', () => go('report'));
+  $('rp-close').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('click', (ev) => { if (ev.target === dlg) dlg.close(); });
+  for (const b of dlg.querySelectorAll('[data-tab]')) b.addEventListener('click', () => tab(b.dataset.tab));
+  applyText();
+})();
+</script>
+
 </body>
 </html>

@@ -1,4 +1,8 @@
 # Überschreibt die Quelle: nutzt den Ordner ../ridi-data-sources statt GitHub.
+# Der Ordner prompts/ wird eingebunden: Änderungen am Prompt gelten sofort, ohne Neubau.
 services:
   datasources:
     build: ../ridi-data-sources
+  marktradar:
+    volumes:
+      - ./prompts:/app/prompts:ro
