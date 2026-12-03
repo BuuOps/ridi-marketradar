@@ -7,6 +7,24 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 import report
+import report_jobs
+import report_store
+
+ALLOWED_ORIGINS = (None, 'http://127.0.0.1:8000', 'http://localhost:8000')
+GENERATOR = None          # set in main: creates and stores reports
+
+def standard_language():
+    """The one language of the stored standard reports."""
+    lang = (os.getenv('REPORT_LANGUAGE') or '').strip()
+    return lang if lang in report.LANGUAGES else 'English'
+
+def report_mode():
+    """'stored': a click shows the stored report. 'live': a click creates a new one."""
+    return 'live' if (os.getenv('REPORT_MODE') or '').strip().lower() == 'live' else 'stored'
+
+def report_config():
+    return {**report.public_config(), 'language': standard_language(), 'mode': report_mode(),
+            'prompt_version': report.prompt_version()}
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
@@ -45,21 +63,61 @@ class Handler(BaseHTTPRequestHandler):
         self.send_data(status, 'application/json', json.dumps(value).encode())
 
     def do_GET(self):
-        if self.path in ('/', '/index.html'):
+        path = urlsplit(self.path).path
+        if path in ('/', '/index.html'):
             self.send_data(200, 'text/html; charset=utf-8', Path(__file__).with_name('index.html').read_bytes())
-        elif self.path == '/api/health':
+        elif path == '/api/health':
             self.send_json(200, {'status': 'ok'})
-        elif self.path == '/api/report/config':
-            self.send_json(200, report.public_config())
+        elif path == '/api/report/config':
+            self.send_json(200, report_config())
+        elif path == '/api/reports' or path.startswith('/api/reports/'):
+            self.get_reports(path)
         else:
             self.send_json(404, {'error': 'Not found'})
+
+    def get_reports(self, path):
+        language, version = standard_language(), report.prompt_version()
+        try:
+            if path == '/api/reports':
+                return self.send_json(200, {'reports': GENERATOR.store.overview(language),
+                                            'language': language, 'prompt_version': version})
+            if path == '/api/reports/job':
+                return self.send_json(200, GENERATOR.status())
+            code = path[len('/api/reports/'):]
+            if code not in {d['code'] for d in report.domains()}:
+                return self.send_json(404, {'error': 'Unknown domain'})
+            return self.send_json(200, {'report': GENERATOR.store.latest(code, language), 'prompt_version': version})
+        except OSError as exc:
+            self.log_error('Report storage failed: %s', type(exc).__name__)
+            return self.send_json(500, {'error': 'Stored reports cannot be read'})
+
+    def read_json(self, limit):
+        """Checks origin, type and size of a POST. Returns the body, or None after an error answer."""
+        if self.headers.get('Origin') not in ALLOWED_ORIGINS:
+            self.send_json(403, {'error': 'Invalid origin'})
+        elif self.headers.get_content_type() != 'application/json':
+            self.send_json(415, {'error': 'Expected JSON'})
+        else:
+            try:
+                n = int(self.headers.get('Content-Length', '0'))
+                if not 0 < n <= limit:
+                    raise ValueError
+                body = json.loads(self.rfile.read(n))
+                if not isinstance(body, dict):
+                    raise ValueError
+                return body
+            except ValueError:
+                self.send_json(400, {'error': 'Invalid request'})
+        return None
 
     def do_POST(self):
         if self.path == '/api/report':
             return self.post_report()
+        if self.path == '/api/reports/generate':
+            return self.post_generate()
         if self.path != '/api/qdrant/search':
             return self.send_json(404, {'error': 'Not found'})
-        if self.headers.get('Origin') not in (None, 'http://127.0.0.1:8000', 'http://localhost:8000'):
+        if self.headers.get('Origin') not in ALLOWED_ORIGINS:
             return self.send_json(403, {'error': 'Invalid origin'})
         if self.headers.get_content_type() != 'application/json':
             return self.send_json(415, {'error': 'Expected JSON'})
@@ -80,20 +138,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(200, {'items': items})
 
     def post_report(self):
-        if self.headers.get('Origin') not in (None, 'http://127.0.0.1:8000', 'http://localhost:8000'):
-            return self.send_json(403, {'error': 'Invalid origin'})
-        if self.headers.get_content_type() != 'application/json':
-            return self.send_json(415, {'error': 'Expected JSON'})
+        b = self.read_json(4096)
+        if b is None:
+            return
         try:
-            n = int(self.headers.get('Content-Length', '0'))
-            if not 0 < n <= 4096:
-                raise ValueError
-            b = json.loads(self.rfile.read(n))
             cfg = report.public_config()
             req = {
                 'domain': b.get('domain'),
                 'focus': str(b.get('focus') or '').strip()[:300],
-                'language': b.get('language') or 'English',
+                'language': b.get('language') or standard_language(),
                 'context': b.get('context') or 'qdrant',
                 'mode': b.get('mode') or 'prompt',
                 'author': str(b.get('author') or cfg['author']).strip()[:60] or cfg['author'],
@@ -107,7 +160,23 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, TypeError, AttributeError):
             return self.send_json(400, {'error': 'Invalid request'})
         try:
-            self.send_json(200, report.run(req, search_raw))
+            self.send_json(200, GENERATOR.create(req))
+        except report.ReportError as exc:
+            self.send_json(exc.status, {'error': exc.message})
+
+    def post_generate(self):
+        """Body: {"domains": "all"} or {"domains": ["T1", "L"]}. Starts the background job."""
+        b = self.read_json(4096)
+        if b is None:
+            return
+        known = [d['code'] for d in report.domains()]
+        wanted = b.get('domains')
+        if wanted == 'all':
+            wanted = known
+        if not isinstance(wanted, list) or not wanted or not all(isinstance(c, str) and c in known for c in wanted):
+            return self.send_json(400, {'error': 'Invalid domains'})
+        try:
+            self.send_json(202, GENERATOR.start(list(dict.fromkeys(wanted))))
         except report.ReportError as exc:
             self.send_json(exc.status, {'error': exc.message})
 
@@ -118,5 +187,7 @@ if __name__ == '__main__':
         raise SystemExit('DATA_SOURCES_URL must be a valid HTTP or HTTPS URL.')
     host = os.getenv('HOST', '0.0.0.0')
     port = int(os.getenv('PORT', '8000'))
-    print(f'MarktRadar listening on http://{host}:{port}; Data Sources: {DATA_SOURCES_URL}')
+    reports_dir = os.getenv('REPORTS_DIR') or str(Path(__file__).resolve().parent / 'data' / 'reports')
+    GENERATOR = report_jobs.Generator(report_store.FileReportStore(reports_dir), search_raw, standard_language())
+    print(f'MarktRadar listening on http://{host}:{port}; Data Sources: {DATA_SOURCES_URL}; reports: {reports_dir}', flush=True)
     ThreadingHTTPServer((host, port), Handler).serve_forever()

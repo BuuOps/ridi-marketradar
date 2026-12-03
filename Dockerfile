@@ -2,7 +2,7 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-COPY server.py report.py index.html ./
+COPY server.py report.py report_store.py report_jobs.py index.html ./
 COPY prompts ./prompts
 
 EXPOSE 8000

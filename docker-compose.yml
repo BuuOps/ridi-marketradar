@@ -4,7 +4,7 @@
 #   docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
 services:
   datasources:
-    build: ${DATASOURCES_REPO:-https://github.com/BuuOps/ridi-data-sources.git#main}
+    build: ${DATASOURCES_REPO:-https://github.com/DEINNAME/ridi-data-sources.git#main}
     environment:
       HOST: 0.0.0.0
       PORT: 8001
@@ -26,6 +26,11 @@ services:
       LLM_MODEL: ${LLM_MODEL:-}
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       REPORT_AUTHOR: ${REPORT_AUTHOR:-Marktradar}
+      REPORT_LANGUAGE: ${REPORT_LANGUAGE:-English}
+      REPORT_MODE: ${REPORT_MODE:-stored}
+    volumes:
+      # Stored reports stay on this computer in ./data/reports (also after a rebuild).
+      - ./data:/app/data
     ports:
       # Only reachable from this computer: this container may hold an LLM key.
       - "127.0.0.1:8000:8000"

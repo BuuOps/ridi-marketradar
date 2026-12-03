@@ -4,3 +4,6 @@
 __pycache__/
 *.py[cod]
 .vscode/
+# stored reports and test output
+data/
+report_tests/

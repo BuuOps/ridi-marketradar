@@ -96,13 +96,18 @@ def today_long(lang, d=None):
     return f'{d.day:02d}.{d.month:02d}.{d.year}' if lang == 'German' else f'{d:%b} {d.day}, {d.year}'
 
 
-def build_prompt(domain, context, focus, lang, author, version, today=None):
+def build_prompt(domain, context, focus, lang, author, version, today=None, run_info=None):
     today = today or date.today()
+    info = run_info or {}
     values = {
         'DOMAIN_CODE': domain['code'], 'DOMAIN_NAME': domain['name'], 'DOMAIN_SCOPE': domain['scope'],
         'DOMAIN_FOCUS': domain['focus'], 'DOMAIN_EVIDENCE_EXPECTED': domain['evidence_expected'],
         'DOMAIN_CATEGORIES': domain['categories'], 'OUTPUT_LANGUAGE': lang, 'REPORT_VERSION': version,
         'TODAY': today.isoformat(), 'TODAY_LONG': today_long(lang, today), 'AUTHOR': author,
+        'WEB_SEARCH': 'OFF',   # call_llm sends no tools; set to ON only together with a real search tool
+        'MODEL': info.get('model') or 'not supplied',
+        'PROMPT_VERSION': prompt_version(),
+        'INPUT_REF': info.get('input_ref') or 'not supplied',
         'CLICK_FOCUS': focus or '',
         'CONTEXT_JSON': json.dumps(context, ensure_ascii=False, indent=1),
     }
@@ -136,7 +141,7 @@ def call_llm(system, user):
             text = ''.join(b.get('text', '') for b in res.get('content', []) if b.get('type') == 'text')
             return text.strip(), res.get('stop_reason') == 'max_tokens'
         url = os.getenv('OLLAMA_URL', 'http://host.docker.internal:11434').rstrip('/') + '/api/chat'
-        res = _post(url, {'model': cfg['model'], 'stream': False, 'options': {'num_ctx': 16384, 'temperature': 0.2},
+        res = _post(url, {'model': cfg['model'], 'stream': False, 'options': {'num_ctx': 24576, 'temperature': 0.2},
                           'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}]}, {}, 900)
         return res['message']['content'].strip(), False
     except HTTPError as e:
@@ -155,7 +160,11 @@ def run(req, search_raw):
             context = fetch_context(domain, req['focus'], req['top_k'], search_raw)
         except (HTTPError, URLError, TimeoutError, OSError, ValueError, TypeError, KeyError, AttributeError):
             raise ReportError(502, 'Context search unavailable (Data Sources / Qdrant)')
-    prompt = build_prompt(domain, context, req['focus'], req['language'], req['author'], req['version'])
+    digest = hashlib.sha256(json.dumps(context, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()[:8]
+    run_info = {'model': llm_config()['model'] if req['mode'] == 'report' else '',
+                'input_ref': f"{req['context']} context, sha256 {digest}"}
+    prompt = build_prompt(domain, context, req['focus'], req['language'], req['author'], req['version'],
+                          run_info=run_info)
     points = context['result']['points']
     out = {'domain': domain['code'], 'prompt': prompt, 'prompt_version': prompt_version(),
            'context': {'source': req['context'], 'count': len(points), 'records': [

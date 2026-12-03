@@ -6871,7 +6871,8 @@ document.addEventListener('DOMContentLoaded', boot);
 </script>
 <!-- ======================================================================
      REPORT (Bericht je Domäne): own block, independent of the app script above.
-     Server: GET /api/report/config, POST /api/report. Prompts: prompts/. See README.
+     Server: GET /api/report/config, GET /api/reports[/<code>|/job], POST /api/report, POST /api/reports/generate.
+     Prompts: prompts/. See README.
      ====================================================================== -->
 <style>
 dialog.report-dlg {
@@ -6905,6 +6906,9 @@ dialog.report-dlg::backdrop { background: var(--color-overlay); }
 .rp-out { border-radius: var(--radius-lg); background: var(--color-bg-subtle); padding: 1rem 1.25rem; min-height: 6rem; }
 .rp-empty { display: flex; align-items: center; gap: 0.6rem; font-size: var(--text-lg); font-weight: 600; margin: 0 0 0.5rem; }
 .rp-empty svg { color: var(--color-success); flex: none; }
+.rp-copybar { position: sticky; top: 0; z-index: 2; margin: -1rem -1.25rem 0.5rem; padding: 1rem 1.25rem 0.25rem; background: var(--color-bg-subtle); border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.rp-copybig { display: flex; align-items: center; justify-content: center; gap: 0.6rem; width: 100%; min-height: 3rem; border-radius: var(--radius-lg); font-size: var(--text-md); font-weight: 600; }
+.rp-copybar .rp-hint { margin: 0.4rem 0 0; }
 .rp-down { position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 1px solid var(--color-border-subtle); background: var(--color-surface-raised); color: var(--color-text); display: grid; place-items: center; cursor: pointer; box-shadow: var(--shadow-2); }
 .rp-down[hidden] { display: none; }
 @media (max-width: 40rem) { .rp-form { grid-template-columns: 1fr; } }
@@ -6920,6 +6924,11 @@ dialog.report-dlg::backdrop { background: var(--color-overlay); }
 .rp-md code { font-family: var(--font-mono); font-size: 0.9em; background: var(--color-bg-subtle); padding: 0 0.25rem; border-radius: var(--radius-xs); }
 .rp-pre { width: 100%; min-height: 12rem; font-family: var(--font-mono); font-size: var(--text-xs); line-height: 1.5; white-space: pre-wrap; }
 .rp-hint { color: var(--color-text-muted); font-size: var(--text-sm); margin: 0.25rem 0 0.75rem; }
+.rp-note { color: var(--color-warning-text); font-size: var(--text-sm); margin: 0.25rem 0 0.75rem; }
+.rp-job { margin: 0.5rem 0 0; }
+.rp-job:empty { display: none; }
+.rp-empty.is-none svg { color: var(--color-text-muted); }
+.rp-sub-actions [hidden] { display: none; }
 dialog.report-dlg { position: fixed; }
 .rp-chip { position: fixed; z-index: 540; right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); box-shadow: var(--shadow-2); }
 </style>
@@ -6935,15 +6944,17 @@ dialog.report-dlg { position: fixed; }
       <div class="rp-form">
         <label class="rp-full"><span id="rp-l-domain">Domäne</span><select class="select" id="rp-domain"></select></label>
         <label class="rp-full"><span id="rp-l-focus">Fokus (optional)</span><input class="input" id="rp-focus" maxlength="300" autocomplete="off"></label>
-        <label><span id="rp-l-ctx">Kontext</span><select class="select" id="rp-ctx"></select></label>
-        <label><span id="rp-l-lang">Berichtssprache</span><select class="select" id="rp-lang"></select></label>
+        <label class="rp-full"><span id="rp-l-ctx">Kontext</span><select class="select" id="rp-ctx"></select></label>
+        <label hidden><span id="rp-l-lang">Berichtssprache</span><select class="select" id="rp-lang"></select></label>
         <label class="rp-full" hidden><span id="rp-l-author">Autor</span><input class="input" id="rp-author" maxlength="60" autocomplete="off"></label>
       </div>
       <button type="button" class="btn btn--primary rp-cta" id="rp-run"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg><span id="rp-run-t">Bericht erstellen</span></button>
       <div class="rp-sub-actions">
         <button type="button" class="btn btn--ghost btn--sm" id="rp-prompt">Prompt ansehen</button>
+        <button type="button" class="btn btn--ghost btn--sm" id="rp-all">Alle erzeugen</button>
         <span class="rp-status" id="rp-status" role="status"></span>
       </div>
+      <p class="rp-status rp-job" id="rp-job" role="status"></p>
     </section>
     <section class="rp-sec">
       <h3 id="rp-h-out">Ergebnis</h3>
@@ -6968,23 +6979,37 @@ dialog.report-dlg { position: fixed; }
   const dlg = $('report');
   const de = () => document.documentElement.lang !== 'en';
   const TXT = {
-    de: { title: 'Bericht erstellen', sub: 'RIDI Development Radar · Berichtsgenerator', hConfig: 'Konfiguration', hOut: 'Ergebnis', readyT: 'Bericht bereit', domain: 'Domäne', focus: 'Fokus (optional)', ctx: 'Kontext', lang: 'Berichtssprache', author: 'Autor', close: 'Schließen',
+    de: { copyFail: 'Der Browser hat das Kopieren blockiert. Im Tab „Prompt“ auf „Alles kopieren“ klicken.', again: 'Neu erzeugen', extra: 'Zusatzbericht erstellen', genAll: 'Alle erzeugen', confirmAll: (n) => 'Alle ' + n + ' Berichte neu erzeugen? Das sind bis zu ' + n + ' KI-Aufrufe und dauert einige Minuten.',
+          loading: 'Gespeicherter Bericht wird geladen …', noneT: 'Noch kein Bericht', noneHelp: 'Für diese Domäne ist noch kein Bericht gespeichert. „Bericht erstellen“ erzeugt und speichert ihn.', noneSuffix: ' (noch kein Bericht)',
+          created: 'Erstellt', recs: (n) => n + ' Treffer', stale: 'Der Prompt oder die Domänenwerte wurden seit diesem Bericht geändert. „Neu erzeugen“ aktualisiert ihn.', loadErr: 'Der gespeicherte Bericht konnte nicht geladen werden: ',
+          kinds: { focus: 'Zusatzbericht mit Fokus. Er ersetzt den Standardbericht nicht.', test: 'Testbericht aus dem Beispielkontext, keine echten Daten für diese Domäne. Er ersetzt den Standardbericht nicht.', language: 'Bericht in einer anderen Sprache. Er ersetzt den Standardbericht nicht.', incomplete: 'Unvollständiger Bericht. Er ersetzt den Standardbericht nicht.' },
+          jobRun: (d, n, c) => 'Berichte werden erzeugt: ' + d + ' von ' + n + ' fertig, gerade ' + c + ' …', jobDone: (ok, bad) => 'Erzeugung beendet: ' + ok + ' gespeichert, ' + bad + ' fehlgeschlagen.',
+          title: 'Bericht erstellen', sub: 'RIDI Development Radar · Berichtsgenerator', hConfig: 'Konfiguration', hOut: 'Ergebnis', readyT: 'Bericht bereit', domain: 'Domäne', focus: 'Fokus (optional)', ctx: 'Kontext', lang: 'Berichtssprache', author: 'Autor', close: 'Schließen',
           prompt: 'Prompt ansehen', run: 'Bericht erstellen', tReport: 'Bericht', tPrompt: 'Prompt', tCtx: 'Kontext', ctxQ: 'Qdrant (live)', ctxS: 'Beispielkontext (Bericht Networking and Sensors)',
           chip: (n) => 'Bericht: ' + n, working: 'Läuft …', noLlm: 'Kein KI-Zugang eingerichtet. „Prompt ansehen“ funktioniert trotzdem: Prompt kopieren und in einen Chat einfügen.',
           empty: 'Hier erscheint dein Bericht. „Bericht erstellen“ startet ihn, „Prompt ansehen“ zeigt nur den Prompt.', copy: 'Kopieren', copied: 'Kopiert', dl: 'Als Markdown speichern',
-          sys: 'Systemprompt', usr: 'Nutzernachricht', all: 'Alles kopieren', cut: 'Die Antwort wurde abgeschnitten (Token-Limit). LLM_MAX_TOKENS erhöhen.',
+          sys: 'Systemprompt', usr: 'Nutzernachricht', all: 'Prompt kopieren', allHint: (n) => 'Systemprompt und Nutzernachricht mit den Records in die Zwischenablage kopieren.', cut: 'Die Antwort wurde abgeschnitten (Token-Limit). LLM_MAX_TOKENS erhöhen.',
           records: (n, s) => n + ' Treffer, Quelle: ' + s, none: 'Keine Treffer gefunden.', err: 'Fehler: ', noServer: (c) => 'Der Server kennt die Berichtsfunktion nicht (' + c + ').',
           noServerHelp: 'Der laufende Server ist noch die alte Version. Neue Dateien (server.py, report.py, Ordner prompts) übernehmen und neu starten: docker compose up --build. Prüfen: http://localhost:8000/api/report/config muss JSON zeigen.', ready: 'Prompt erstellt.', done: (m) => 'Fertig' + (m ? ' (' + m + ')' : '') + '.' },
-    en: { title: 'Generate Report', sub: 'RIDI Development Radar · Report Generator', hConfig: 'Report Configuration', hOut: 'Generated Output', readyT: 'Report ready', domain: 'Domain', focus: 'Focus (optional)', ctx: 'Context', lang: 'Report language', author: 'Author', close: 'Close',
+    en: { copyFail: 'The browser blocked copying. Use “Copy all” in the Prompt tab.', again: 'Regenerate', extra: 'Generate additional report', genAll: 'Generate all', confirmAll: (n) => 'Regenerate all ' + n + ' reports? This means up to ' + n + ' AI calls and takes several minutes.',
+          loading: 'Loading stored report …', noneT: 'No report yet', noneHelp: 'No report is stored for this domain yet. “Generate Report” creates and stores it.', noneSuffix: ' (no report yet)',
+          created: 'Created', recs: (n) => n + ' records', stale: 'The prompt or the domain settings have changed since this report. “Regenerate” updates it.', loadErr: 'The stored report could not be loaded: ',
+          kinds: { focus: 'Additional report with a focus. It does not replace the standard report.', test: 'Test report from the sample context, no real data for this domain. It does not replace the standard report.', language: 'Report in another language. It does not replace the standard report.', incomplete: 'Incomplete report. It does not replace the standard report.' },
+          jobRun: (d, n, c) => 'Generating reports: ' + d + ' of ' + n + ' done, now ' + c + ' …', jobDone: (ok, bad) => 'Generation finished: ' + ok + ' saved, ' + bad + ' failed.',
+          title: 'Generate Report', sub: 'RIDI Development Radar · Report Generator', hConfig: 'Report Configuration', hOut: 'Generated Output', readyT: 'Report ready', domain: 'Domain', focus: 'Focus (optional)', ctx: 'Context', lang: 'Report language', author: 'Author', close: 'Close',
           prompt: 'Show prompt', run: 'Generate Report', tReport: 'Report', tPrompt: 'Prompt', tCtx: 'Context', ctxQ: 'Qdrant (live)', ctxS: 'Sample context (Networking and Sensors report)',
           chip: (n) => 'Report: ' + n, working: 'Working …', noLlm: 'No LLM access configured. “Show prompt” still works: copy the prompt into a chat.',
           empty: 'Your generated report will appear here. “Generate Report” runs it, “Show prompt” only shows the prompt.', copy: 'Copy', copied: 'Copied', dl: 'Save as Markdown',
-          sys: 'System prompt', usr: 'User message', all: 'Copy all', cut: 'The answer was cut off (token limit). Raise LLM_MAX_TOKENS.',
+          sys: 'System prompt', usr: 'User message', all: 'Copy prompt', allHint: (n) => 'Copies the system prompt and the user message with the records to the clipboard.', cut: 'The answer was cut off (token limit). Raise LLM_MAX_TOKENS.',
           records: (n, s) => n + ' records, source: ' + s, none: 'No records found.', err: 'Error: ', noServer: (c) => 'The server does not know the report function (' + c + ').',
           noServerHelp: 'The running server is still the old version. Copy the new files (server.py, report.py, folder prompts) and restart: docker compose up --build. Check: http://localhost:8000/api/report/config must show JSON.', ready: 'Prompt created.', done: (m) => 'Done' + (m ? ' (' + m + ')' : '') + '.' },
   };
   const T = () => (de() ? TXT.de : TXT.en);
-  let cfg = null, lastDom = null, lastReport = '', lastVersion = '';
+  let cfg = null, lastDom = null, lastVersion = '';
+  let view = { type: 'ready' };      // what the report tab shows: ready | loading | none | error | report
+  let overview = null;               // {code: metadata} of the stored standard reports
+  let promptNow = '';                // current prompt version on the server
+  let viewSeq = 0, job = null, jobTimer = null, busy = false;
 
   // ---- Markdown (small, safe: everything is escaped first; only http/https links)
   const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -7024,19 +7049,34 @@ dialog.report-dlg { position: fixed; }
     const t = T();
     $('rp-title').textContent = t.title; $('rp-subtitle').textContent = t.sub; $('rp-h-config').textContent = t.hConfig; $('rp-h-out').textContent = t.hOut; $('rp-l-domain').textContent = t.domain; $('rp-l-focus').textContent = t.focus; $('rp-l-ctx').textContent = t.ctx;
     $('rp-l-lang').textContent = t.lang; $('rp-l-author').textContent = t.author; $('rp-close-t').textContent = t.close; $('rp-close').setAttribute('aria-label', t.close);
-    $('rp-prompt').textContent = t.prompt; $('rp-run-t').textContent = t.run;
+    $('rp-prompt').textContent = t.prompt; $('rp-all').textContent = t.genAll;
     $('rp-t-report').textContent = t.tReport; $('rp-t-prompt').textContent = t.tPrompt; $('rp-t-context').textContent = t.tCtx;
     const ctx = $('rp-ctx'); const v = ctx.value || 'qdrant';
     ctx.innerHTML = `<option value="qdrant">${esc(t.ctxQ)}</option><option value="sample">${esc(t.ctxS)}</option>`; ctx.value = v;
+    updateButtons();
+  }
+  const stored = () => !!cfg && cfg.mode !== 'live';
+  function fillDomains() {
+    const sel = $('rp-domain'); const keep = sel.value; const t = T();
+    sel.innerHTML = cfg.domains.map((d) => `<option value="${esc(d.code)}">${esc(d.code)} · ${esc(de() ? d.label_de : d.name)}${stored() && overview && !overview[d.code] ? esc(t.noneSuffix) : ''}</option>`).join('');
+    if (keep) sel.value = keep;
+  }
+  function updateButtons() {
+    const t = T(); const ready = !!(cfg && cfg.llm.configured);
+    const additional = !!$('rp-focus').value.trim() || $('rp-ctx').value === 'sample';
+    const exists = view.type === 'report' && view.meta.kind === 'standard' || !!(overview && overview[$('rp-domain').value]);
+    $('rp-run-t').textContent = !stored() ? t.run : additional ? t.extra : exists ? t.again : t.run;
+    $('rp-run').disabled = busy || !ready;
+    $('rp-run').title = cfg && !cfg.llm.configured ? t.noLlm : '';
+    $('rp-all').hidden = !stored();
+    $('rp-all').disabled = !ready || !!(job && job.running);
+    $('rp-all').title = $('rp-run').title;
   }
   function fillConfig() {
-    const sel = $('rp-domain'); const keep = sel.value;
-    sel.innerHTML = cfg.domains.map((d) => `<option value="${esc(d.code)}">${esc(d.code)} · ${esc(de() ? d.label_de : d.name)}</option>`).join('');
-    if (keep) sel.value = keep;
-    $('rp-lang').innerHTML = cfg.languages.map((l) => `<option>${esc(l)}</option>`).join('');
+    fillDomains();
+    $('rp-lang').innerHTML = `<option>${esc(cfg.language)}</option>`; // one language only (REPORT_LANGUAGE)
     $('rp-author').value = cfg.author; // field is hidden: author comes from REPORT_AUTHOR (.env)
-    $('rp-run').disabled = !cfg.llm.configured;
-    $('rp-run').title = cfg.llm.configured ? '' : T().noLlm;
+    updateButtons();
   }
   function tab(name) {
     for (const b of dlg.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
@@ -7050,12 +7090,74 @@ dialog.report-dlg { position: fixed; }
   async function open(code) {
     applyText();
     if (!dlg.open) dlg.showModal();
-    if (!(await load())) { $('rp-run').disabled = $('rp-prompt').disabled = true; $('rp-p-report').innerHTML = `<p class="rp-hint">${esc(T().noServerHelp)}</p>`; scrollState(); return; }
-    $('rp-prompt').disabled = false;
+    if (!(await load())) { $('rp-run').disabled = $('rp-prompt').disabled = $('rp-all').disabled = true; $('rp-p-report').innerHTML = `<p class="rp-hint">${esc(T().noServerHelp)}</p>`; scrollState(); return; }
+    $('rp-prompt').disabled = busy;
     fillConfig();
     if (code && cfg.domains.some((d) => d.code === code)) $('rp-domain').value = code;
-    if (!lastReport) $('rp-p-report').innerHTML = `<p class="rp-empty"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 14l2 2 4-4"/></svg>${esc(T().readyT)}</p><p class="rp-hint">${esc(T().empty)}</p>` + (cfg.llm.configured ? '' : `<p class="rp-hint">${esc(T().noLlm)}</p>`);
+    selectDomain();
+    if (stored()) { loadOverview(); pollJob(); }
+  }
+  async function getJson(url) {
+    const r = await fetch(url, { cache: 'no-store' }); const res = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(res.error || String(r.status));
+    return res;
+  }
+  async function loadOverview() {
+    try { const res = await getJson('/api/reports'); overview = res.reports; promptNow = res.prompt_version; fillDomains(); updateButtons(); render(); } catch {}
+  }
+  // Display of the selected domain: the stored report, or "no report yet"
+  async function selectDomain() {
+    const seq = ++viewSeq; const code = $('rp-domain').value;
+    if (view.domain !== code) { $('rp-p-prompt').innerHTML = ''; $('rp-p-context').innerHTML = ''; if (!busy) status(''); tab('report'); }
+    if (!stored()) { view = { type: 'ready', domain: code }; render(); updateButtons(); return; }
+    view = { type: 'loading', domain: code }; render(); updateButtons();
+    let next;
+    try {
+      const res = await getJson('/api/reports/' + encodeURIComponent(code)); promptNow = res.prompt_version;
+      next = res.report ? { type: 'report', domain: code, meta: res.report.meta, markdown: res.report.markdown } : { type: 'none', domain: code };
+    } catch (e) { next = { type: 'error', domain: code, message: e.message }; }
+    if (seq !== viewSeq) return; // another domain or a new report came in meanwhile
+    view = next; render(); updateButtons();
+  }
+  const ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 14l2 2 4-4"/></svg>';
+  function render() {
+    const t = T(); const box = $('rp-p-report');
+    const noLlm = cfg && !cfg.llm.configured ? `<p class="rp-note">${esc(t.noLlm)}</p>` : '';
+    if (view.type === 'report') return showReport(view);
+    if (view.type === 'loading') box.innerHTML = `<p class="rp-hint">${esc(t.loading)}</p>`;
+    else if (view.type === 'error') box.innerHTML = `<p class="rp-note">${esc(t.loadErr + view.message)}</p>`;
+    else if (view.type === 'none') box.innerHTML = `<p class="rp-empty is-none">${ICON}${esc(t.noneT)}</p><p class="rp-hint">${esc(t.noneHelp)}</p>${noLlm}`;
+    else box.innerHTML = `<p class="rp-empty">${ICON}${esc(t.readyT)}</p><p class="rp-hint">${esc(t.empty)}</p>${noLlm}`;
     scrollState();
+  }
+
+  // ---- background job "generate all"
+  async function pollJob() {
+    clearTimeout(jobTimer);
+    const wasRunning = !!(job && job.running);
+    try { job = await getJson('/api/reports/job'); }
+    catch { if (wasRunning) jobTimer = setTimeout(pollJob, 5000); return; }
+    showJob(); updateButtons();
+    if (job.running) jobTimer = setTimeout(pollJob, 3000);
+    else if (wasRunning) { loadOverview(); if (!busy) selectDomain(); }
+  }
+  function showJob() {
+    const t = T(); const el = $('rp-job');
+    if (!job || !job.started) { el.textContent = ''; return; }
+    const bad = job.results.filter((r) => !r.ok);
+    el.textContent = (job.running ? t.jobRun(job.done, job.total, job.current) : t.jobDone(job.results.length - bad.length, bad.length))
+      + (bad.length ? ' ' + bad.map((r) => r.domain + ': ' + r.error).join(' · ') : '');
+    el.classList.toggle('is-error', bad.length > 0);
+  }
+  async function generateAll() {
+    if (!window.confirm(T().confirmAll(cfg.domains.length))) return;
+    $('rp-all').disabled = true;
+    try {
+      const r = await fetch('/api/reports/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ domains: 'all' }) });
+      const res = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(res.error || String(r.status));
+      job = res; showJob(); updateButtons(); jobTimer = setTimeout(pollJob, 1500);
+    } catch (e) { status(T().err + e.message, true); updateButtons(); pollJob(); }
   }
   const scr = $('rp-scroll'), down = $('rp-down');
   function scrollState() { down.hidden = !(scr.scrollHeight - scr.scrollTop - scr.clientHeight > 48); }
@@ -7067,11 +7169,14 @@ dialog.report-dlg { position: fixed; }
 
   function showPrompt(p) {
     const t = T(); const box = $('rp-p-prompt');
-    box.innerHTML = `<div class="row"><button type="button" class="btn btn--sm" id="rp-copy-all">${esc(t.all)}</button></div>
+    box.innerHTML = `<div class="rp-copybar"><button type="button" class="btn btn--primary rp-copybig" id="rp-copy-all"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span id="rp-copy-all-t">${esc(t.all)}</span></button><p class="rp-hint">${esc(t.allHint())}</p></div>
       <h3 class="rp-hint" style="margin-top:1rem">${esc(t.sys)}</h3><textarea class="input rp-pre" readonly id="rp-ta-sys"></textarea>
       <h3 class="rp-hint" style="margin-top:1rem">${esc(t.usr)}</h3><textarea class="input rp-pre" readonly id="rp-ta-usr" style="min-height:20rem"></textarea>`;
     $('rp-ta-sys').value = p.system; $('rp-ta-usr').value = p.user;
-    $('rp-copy-all').onclick = (e) => copy('SYSTEM PROMPT:\n' + p.system + '\n\n---\n\nUSER MESSAGE:\n' + p.user, e.target);
+    $('rp-copy-all').onclick = async () => {
+      const lab = $('rp-copy-all-t'); const ok = await writeClipboard('SYSTEM PROMPT:\n' + p.system + '\n\n---\n\nUSER MESSAGE:\n' + p.user);
+      lab.textContent = ok ? t.copied : t.copyFail; setTimeout(() => { lab.textContent = t.all; }, ok ? 1500 : 4000);
+    };
   }
   function showContext(c) {
     const t = T();
@@ -7080,34 +7185,49 @@ dialog.report-dlg { position: fixed; }
         + c.records.map((r) => `<tr><td>${esc(String(r.id))}</td><td>${esc(r.chunk_id || '')}</td><td>${esc(r.source || '')}</td><td>${esc(r.category || '')}</td><td>${r.score != null ? Number(r.score).toFixed(3) : ''}</td></tr>`).join('') + '</tbody></table></div>'
       : `<p>${esc(t.none)}</p>`);
   }
-  function showReport(res) {
-    const t = T(); const box = $('rp-p-report');
-    lastReport = res.report || '';
-    box.innerHTML = (res.truncated ? `<p class="rp-hint" style="color:var(--color-warning-text)">${esc(t.cut)}</p>` : '')
+  function showReport(v) {
+    const t = T(); const box = $('rp-p-report'); const m = v.meta;
+    const when = new Date(m.created).toLocaleString(de() ? 'de-DE' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+    const info = [t.created + ': ' + when, 'Prompt ' + m.prompt_version, m.model, t.recs(m.record_count), m.focus ? t.focus.replace(/ \(.*\)/, '') + ': ' + m.focus : ''].filter(Boolean).join(' · ');
+    const notes = [v.saveError, m.truncated ? t.cut : '', t.kinds[m.kind], m.kind === 'standard' && promptNow && m.prompt_version !== promptNow ? t.stale : ''].filter(Boolean);
+    box.innerHTML = `<p class="rp-hint" id="rp-meta">${esc(info)}</p>` + notes.map((n) => `<p class="rp-note">${esc(n)}</p>`).join('')
       + '<div class="row" style="margin-bottom:.5rem"><button type="button" class="btn btn--sm" id="rp-copy-md"></button><button type="button" class="btn btn--sm" id="rp-dl-md"></button></div>'
-      + `<div class="rp-md">${md(lastReport)}</div>`;
+      + `<div class="rp-md">${md(v.markdown)}</div>`;
     $('rp-copy-md').textContent = t.copy; $('rp-dl-md').textContent = t.dl;
-    $('rp-copy-md').onclick = (e) => copy(lastReport, e.target);
+    $('rp-copy-md').onclick = (e) => copy(v.markdown, e.target);
     $('rp-dl-md').onclick = () => {
-      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lastReport + '\n\n<!-- prompt-version: ' + lastVersion + ' -->\n'], { type: 'text/markdown' }));
-      a.download = `RIDI-Radar-${$('rp-domain').value}-${new Date().toISOString().slice(0, 10)}.md`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([v.markdown + '\n\n<!-- prompt-version: ' + m.prompt_version + ' -->\n'], { type: 'text/markdown' }));
+      a.download = `RIDI-Radar-${m.domain}-${m.created.slice(0, 10)}.md`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     };
+    scrollState();
   }
 
-  let busy = false;
+  async function writeClipboard(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch {}
+    try {
+      const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      dlg.append(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok;
+    } catch { return false; }
+  }
   async function go(mode) {
     if (busy) return; busy = true; const t = T();
-    const body = { domain: $('rp-domain').value, focus: $('rp-focus').value, language: $('rp-lang').value, context: $('rp-ctx').value, author: $('rp-author').value, mode };
-    $('rp-prompt').disabled = $('rp-run').disabled = true; status(t.working);
+    const body = { domain: $('rp-domain').value, focus: $('rp-focus').value, language: cfg.language, context: $('rp-ctx').value, author: $('rp-author').value, mode };
+    $('rp-prompt').disabled = true; updateButtons(); status(t.working);
     try {
       const r = await fetch('/api/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const res = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(res.error || String(r.status));
+      if (mode === 'report' && stored()) loadOverview();
+      if ($('rp-domain').value !== body.domain) { status(''); return; } // the user has moved on to another domain
       lastVersion = res.prompt_version || ''; showPrompt(res.prompt); showContext(res.context);
-      if (mode === 'report') { showReport(res); tab('report'); status(t.done(res.model) + ' Prompt ' + lastVersion); }
-      else { tab('prompt'); status(t.ready + ' Prompt ' + lastVersion); }
+      if (mode === 'report') {
+        viewSeq++; promptNow = lastVersion;
+        const meta = res.saved || { domain: body.domain, kind: '', created: new Date().toISOString(), prompt_version: lastVersion, model: res.model, record_count: res.context.count, focus: body.focus.trim(), truncated: res.truncated };
+        view = { type: 'report', domain: body.domain, meta, markdown: res.report || '', saveError: res.save_error };
+        render(); tab('report'); status(t.done(res.model) + ' Prompt ' + lastVersion);
+      } else { tab('prompt'); status(t.ready + ' Prompt ' + lastVersion); }
     } catch (e) { status(t.err + e.message, true); }
-    finally { busy = false; $('rp-prompt').disabled = false; $('rp-run').disabled = !(cfg && cfg.llm.configured); }
+    finally { busy = false; $('rp-prompt').disabled = false; updateButtons(); }
   }
 
   // ---- Entry points: header button, and a chip after a click on a radar domain
@@ -7117,7 +7237,7 @@ dialog.report-dlg { position: fixed; }
   const setOpenLabel = () => { openBtn.textContent = de() ? 'Bericht' : 'Report'; };
   setOpenLabel();
   header?.insertBefore(openBtn, $('search-open'));
-  new MutationObserver(() => { setOpenLabel(); applyText(); if (cfg) fillConfig(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  new MutationObserver(() => { setOpenLabel(); applyText(); if (cfg) { fillConfig(); render(); showJob(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   openBtn.addEventListener('click', () => open(lastDom));
 
   let chip = null;
@@ -7127,13 +7247,17 @@ dialog.report-dlg { position: fixed; }
     if (!code) { chip?.remove(); chip = null; return; }
     lastDom = code;
     const name = (document.querySelector(`.seg-label[data-dom="${code}"]`)?.getAttribute('aria-label') || code).split(/[,:·]/)[0];
-    if (!chip) { chip = document.createElement('button'); chip.type = 'button'; chip.className = 'btn btn--primary rp-chip'; chip.addEventListener('click', () => open(lastDom)); document.body.append(chip); }
+    if (!chip) { chip = document.createElement('button'); chip.type = 'button'; chip.className = 'btn btn--primary rp-chip'; chip.addEventListener('click', async () => { await open(lastDom); if (cfg && cfg.mode === 'live' && cfg.llm.configured) go('report'); }); document.body.append(chip); }
     chip.textContent = T().chip(name);
   }
   document.addEventListener('click', (ev) => { if (ev.target.closest('.seg-label, .seg')) setTimeout(syncChip, 150); }, true);
 
   $('rp-prompt').addEventListener('click', () => go('prompt'));
   $('rp-run').addEventListener('click', () => go('report'));
+  $('rp-all').addEventListener('click', generateAll);
+  $('rp-domain').addEventListener('change', () => selectDomain());
+  $('rp-focus').addEventListener('input', updateButtons);
+  $('rp-ctx').addEventListener('change', updateButtons);
   $('rp-close').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', (ev) => { if (ev.target === dlg) dlg.close(); });
   for (const b of dlg.querySelectorAll('[data-tab]')) b.addEventListener('click', () => tab(b.dataset.tab));
