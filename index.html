@@ -6951,7 +6951,6 @@ dialog.report-dlg { position: fixed; }
       </div>
       <button type="button" class="btn btn--primary rp-cta" id="rp-run"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg><span id="rp-run-t">Bericht erstellen</span></button>
       <div class="rp-sub-actions">
-        <button type="button" class="btn btn--ghost btn--sm" id="rp-prompt">Prompt ansehen</button>
         <button type="button" class="btn btn--ghost btn--sm" id="rp-all">Alle erzeugen</button>
         <span class="rp-status" id="rp-status" role="status"></span>
       </div>
@@ -6981,28 +6980,28 @@ dialog.report-dlg { position: fixed; }
   const de = () => document.documentElement.lang !== 'en';
   const TXT = {
     de: { lvl: 'Erwartete Stufe (optional)', lvlNone: '– keine –', lvlShort: 'Stufe', viaFocus: 'Fokus', lvls: { 'Not rated': 'Nicht bewertet', 'Observe': 'Beobachten', 'Evaluate': 'Prüfen', 'Take action': 'Jetzt handeln' },
-          copyFail: 'Der Browser hat das Kopieren blockiert. Im Tab „Prompt“ auf „Alles kopieren“ klicken.', again: 'Neu erzeugen', extra: 'Zusatzbericht erstellen', genAll: 'Alle erzeugen', confirmAll: (n) => 'Alle ' + n + ' Berichte neu erzeugen? Das sind bis zu ' + n + ' KI-Aufrufe und dauert einige Minuten.',
+          copyFail: 'Der Browser hat das Kopieren blockiert. Im Tab „Prompt“ auf „Alles kopieren“ klicken.', again: 'Neu erzeugen', extra: 'Angereicherter Prompt', genAll: 'Alle erzeugen', confirmAll: (n) => 'Alle ' + n + ' Berichte neu erzeugen? Das sind bis zu ' + n + ' KI-Aufrufe und dauert einige Minuten.',
           loading: 'Gespeicherter Bericht wird geladen …', noneT: 'Noch kein Bericht', noneHelp: 'Für diese Domäne ist noch kein Bericht gespeichert. „Bericht erstellen“ erzeugt und speichert ihn.', noneSuffix: ' (noch kein Bericht)',
           created: 'Erstellt', recs: (n) => n + ' Treffer', stale: 'Der Prompt oder die Domänenwerte wurden seit diesem Bericht geändert. „Neu erzeugen“ aktualisiert ihn.', loadErr: 'Der gespeicherte Bericht konnte nicht geladen werden: ',
           kinds: { focus: 'Zusatzbericht mit Fokus oder erwarteter Stufe. Er ersetzt den Standardbericht nicht.', test: 'Testbericht aus dem Beispielkontext, keine echten Daten für diese Domäne. Er ersetzt den Standardbericht nicht.', language: 'Bericht in einer anderen Sprache. Er ersetzt den Standardbericht nicht.', incomplete: 'Unvollständiger Bericht. Er ersetzt den Standardbericht nicht.' },
           jobRun: (d, n, c) => 'Berichte werden erzeugt: ' + d + ' von ' + n + ' fertig, gerade ' + c + ' …', jobDone: (ok, bad) => 'Erzeugung beendet: ' + ok + ' gespeichert, ' + bad + ' fehlgeschlagen.',
           title: 'Bericht erstellen', sub: 'RIDI Development Radar · Berichtsgenerator', hConfig: 'Konfiguration', hOut: 'Ergebnis', readyT: 'Bericht bereit', domain: 'Domäne', focus: 'Fokus (optional)', ctx: 'Kontext', lang: 'Berichtssprache', author: 'Autor', close: 'Schließen',
           prompt: 'Prompt ansehen', run: 'Bericht erstellen', tReport: 'Bericht', tPrompt: 'Prompt', tCtx: 'Kontext', ctxQ: 'Qdrant (live)', ctxS: 'Beispielkontext (Bericht Networking and Sensors)',
-          chip: (n) => 'Bericht: ' + n, working: 'Läuft …', noLlm: 'Kein KI-Zugang eingerichtet. „Prompt ansehen“ funktioniert trotzdem: Prompt kopieren und in einen Chat einfügen.',
-          empty: 'Hier erscheint dein Bericht. „Bericht erstellen“ startet ihn, „Prompt ansehen“ zeigt nur den Prompt.', copy: 'Kopieren', copied: 'Kopiert', dl: 'Als Markdown speichern',
+          chip: (n) => 'Bericht: ' + n, working: 'Läuft …', noLlm: 'Kein KI-Zugang eingerichtet. „Angereicherter Prompt“ funktioniert trotzdem: Fokus oder Stufe eintragen, Prompt kopieren und in einen Chat einfügen.',
+          empty: 'Hier erscheint dein Bericht. „Bericht erstellen“ startet ihn, „Angereicherter Prompt“ (mit Fokus oder Stufe) zeigt nur den Prompt.', copy: 'Kopieren', copied: 'Kopiert', dl: 'Als Markdown speichern',
           sys: 'Systemprompt', usr: 'Nutzernachricht', all: 'Prompt kopieren', allHint: (n) => 'Systemprompt und Nutzernachricht mit den Records in die Zwischenablage kopieren.', cut: 'Die Antwort wurde abgeschnitten (Token-Limit). LLM_MAX_TOKENS erhöhen.',
           records: (n, s) => n + ' Treffer, Quelle: ' + s, none: 'Keine Treffer gefunden.', err: 'Fehler: ', noServer: (c) => 'Der Server kennt die Berichtsfunktion nicht (' + c + ').',
           noServerHelp: 'Der laufende Server ist noch die alte Version. Neue Dateien (server.py, report.py, Ordner prompts) übernehmen und neu starten: docker compose up --build. Prüfen: http://localhost:8000/api/report/config muss JSON zeigen.', ready: 'Prompt erstellt.', done: (m) => 'Fertig' + (m ? ' (' + m + ')' : '') + '.' },
     en: { lvl: 'Expected level (optional)', lvlNone: '– none –', lvlShort: 'Level', viaFocus: 'Focus', lvls: { 'Not rated': 'Not rated', 'Observe': 'Observe', 'Evaluate': 'Evaluate', 'Take action': 'Take action' },
-          copyFail: 'The browser blocked copying. Use “Copy all” in the Prompt tab.', again: 'Regenerate', extra: 'Generate additional report', genAll: 'Generate all', confirmAll: (n) => 'Regenerate all ' + n + ' reports? This means up to ' + n + ' AI calls and takes several minutes.',
+          copyFail: 'The browser blocked copying. Use “Copy all” in the Prompt tab.', again: 'Regenerate', extra: 'Enriched prompt', genAll: 'Generate all', confirmAll: (n) => 'Regenerate all ' + n + ' reports? This means up to ' + n + ' AI calls and takes several minutes.',
           loading: 'Loading stored report …', noneT: 'No report yet', noneHelp: 'No report is stored for this domain yet. “Generate Report” creates and stores it.', noneSuffix: ' (no report yet)',
           created: 'Created', recs: (n) => n + ' records', stale: 'The prompt or the domain settings have changed since this report. “Regenerate” updates it.', loadErr: 'The stored report could not be loaded: ',
           kinds: { focus: 'Additional report with a focus or expected level. It does not replace the standard report.', test: 'Test report from the sample context, no real data for this domain. It does not replace the standard report.', language: 'Report in another language. It does not replace the standard report.', incomplete: 'Incomplete report. It does not replace the standard report.' },
           jobRun: (d, n, c) => 'Generating reports: ' + d + ' of ' + n + ' done, now ' + c + ' …', jobDone: (ok, bad) => 'Generation finished: ' + ok + ' saved, ' + bad + ' failed.',
           title: 'Generate Report', sub: 'RIDI Development Radar · Report Generator', hConfig: 'Report Configuration', hOut: 'Generated Output', readyT: 'Report ready', domain: 'Domain', focus: 'Focus (optional)', ctx: 'Context', lang: 'Report language', author: 'Author', close: 'Close',
           prompt: 'Show prompt', run: 'Generate Report', tReport: 'Report', tPrompt: 'Prompt', tCtx: 'Context', ctxQ: 'Qdrant (live)', ctxS: 'Sample context (Networking and Sensors report)',
-          chip: (n) => 'Report: ' + n, working: 'Working …', noLlm: 'No LLM access configured. “Show prompt” still works: copy the prompt into a chat.',
-          empty: 'Your generated report will appear here. “Generate Report” runs it, “Show prompt” only shows the prompt.', copy: 'Copy', copied: 'Copied', dl: 'Save as Markdown',
+          chip: (n) => 'Report: ' + n, working: 'Working …', noLlm: 'No LLM access configured. “Enriched prompt” still works: enter a focus or level, then copy the prompt into a chat.',
+          empty: 'Your generated report will appear here. “Generate Report” runs it, “Enriched prompt” (with a focus or level) only shows the prompt.', copy: 'Copy', copied: 'Copied', dl: 'Save as Markdown',
           sys: 'System prompt', usr: 'User message', all: 'Copy prompt', allHint: (n) => 'Copies the system prompt and the user message with the records to the clipboard.', cut: 'The answer was cut off (token limit). Raise LLM_MAX_TOKENS.',
           records: (n, s) => n + ' records, source: ' + s, none: 'No records found.', err: 'Error: ', noServer: (c) => 'The server does not know the report function (' + c + ').',
           noServerHelp: 'The running server is still the old version. Copy the new files (server.py, report.py, folder prompts) and restart: docker compose up --build. Check: http://localhost:8000/api/report/config must show JSON.', ready: 'Prompt created.', done: (m) => 'Done' + (m ? ' (' + m + ')' : '') + '.' },
@@ -7052,7 +7051,7 @@ dialog.report-dlg { position: fixed; }
     const t = T();
     $('rp-title').textContent = t.title; $('rp-subtitle').textContent = t.sub; $('rp-h-config').textContent = t.hConfig; $('rp-h-out').textContent = t.hOut; $('rp-l-domain').textContent = t.domain; $('rp-l-focus').textContent = t.focus; $('rp-l-ctx').textContent = t.ctx; $('rp-l-level').textContent = t.lvl;
     $('rp-l-lang').textContent = t.lang; $('rp-l-author').textContent = t.author; $('rp-close-t').textContent = t.close; $('rp-close').setAttribute('aria-label', t.close);
-    $('rp-prompt').textContent = t.prompt; $('rp-all').textContent = t.genAll;
+    $('rp-all').textContent = t.genAll;
     $('rp-t-report').textContent = t.tReport; $('rp-t-prompt').textContent = t.tPrompt; $('rp-t-context').textContent = t.tCtx;
     const ctx = $('rp-ctx'); const v = ctx.value || 'qdrant';
     ctx.innerHTML = `<option value="qdrant">${esc(t.ctxQ)}</option><option value="sample">${esc(t.ctxS)}</option>`; ctx.value = v;
@@ -7071,11 +7070,12 @@ dialog.report-dlg { position: fixed; }
     const additional = !!$('rp-focus').value.trim() || !!$('rp-level').value || $('rp-ctx').value === 'sample';
     const exists = view.type === 'report' && view.meta.kind === 'standard' || !!(overview && overview[$('rp-domain').value]);
     $('rp-run-t').textContent = !stored() ? t.run : additional ? t.extra : exists ? t.again : t.run;
-    $('rp-run').disabled = busy || !ready;
-    $('rp-run').title = cfg && !cfg.llm.configured ? t.noLlm : '';
+    const promptOnly = stored() && additional;   // focus, level or sample context: build the enriched prompt, no LLM call
+    $('rp-run').disabled = busy || (!ready && !promptOnly);
+    $('rp-run').title = !promptOnly && cfg && !cfg.llm.configured ? t.noLlm : '';
     $('rp-all').hidden = !stored();
     $('rp-all').disabled = !ready || !!(job && job.running);
-    $('rp-all').title = $('rp-run').title;
+    $('rp-all').title = cfg && !cfg.llm.configured ? t.noLlm : '';
   }
   function fillConfig() {
     fillDomains();
@@ -7095,8 +7095,7 @@ dialog.report-dlg { position: fixed; }
   async function open(code, opts) {
     applyText();
     if (!dlg.open) dlg.showModal();
-    if (!(await load())) { $('rp-run').disabled = $('rp-prompt').disabled = $('rp-all').disabled = true; $('rp-p-report').innerHTML = `<p class="rp-hint">${esc(T().noServerHelp)}</p>`; scrollState(); return; }
-    $('rp-prompt').disabled = busy;
+    if (!(await load())) { $('rp-run').disabled = $('rp-all').disabled = true; $('rp-p-report').innerHTML = `<p class="rp-hint">${esc(T().noServerHelp)}</p>`; scrollState(); return; }
     fillConfig();
     if (code && cfg.domains.some((d) => d.code === code)) $('rp-domain').value = code;
     selectDomain();
@@ -7222,7 +7221,7 @@ dialog.report-dlg { position: fixed; }
   async function go(mode) {
     if (busy) return; busy = true; const t = T();
     const body = { domain: $('rp-domain').value, focus: $('rp-focus').value, level: $('rp-level').value, language: cfg.language, context: $('rp-ctx').value, author: $('rp-author').value, mode };
-    $('rp-prompt').disabled = true; updateButtons(); status(t.working);
+    updateButtons(); status(t.working);
     try {
       const r = await fetch('/api/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const res = await r.json().catch(() => ({}));
@@ -7237,7 +7236,7 @@ dialog.report-dlg { position: fixed; }
         render(); tab('report'); status(t.done(res.model) + ' Prompt ' + lastVersion);
       } else { tab('prompt'); status(t.ready + ' Prompt ' + lastVersion); }
     } catch (e) { status(t.err + e.message, true); }
-    finally { busy = false; $('rp-prompt').disabled = false; updateButtons(); }
+    finally { busy = false; updateButtons(); }
   }
 
   // ---- Entry points: header button, and a chip after a click on a radar domain
@@ -7262,8 +7261,7 @@ dialog.report-dlg { position: fixed; }
   }
   document.addEventListener('click', (ev) => { if (ev.target.closest('.seg-label, .seg')) setTimeout(syncChip, 150); }, true);
 
-  $('rp-prompt').addEventListener('click', () => go('prompt'));
-  $('rp-run').addEventListener('click', () => go('report'));
+  $('rp-run').addEventListener('click', () => go(stored() && ($('rp-focus').value.trim() || $('rp-level').value || $('rp-ctx').value === 'sample') ? 'prompt' : 'report'));
   $('rp-all').addEventListener('click', generateAll);
   $('rp-domain').addEventListener('change', () => selectDomain());
   $('rp-focus').addEventListener('input', updateButtons);

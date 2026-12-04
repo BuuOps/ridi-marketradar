@@ -25,6 +25,9 @@ ein LLM schreibt den Bericht → der Server speichert ihn.
 ### Berichte erzeugen
 
 - **Im Dialog:** **Neu erzeugen** (bzw. **Bericht erstellen**) für die gewählte Domäne, **Alle erzeugen** für alle (mit Rückfrage).
+- **Mit Fokus, erwarteter Stufe oder Beispielkontext** heißt der Button **Angereicherter Prompt**. Er ruft kein LLM auf, sondern
+  sucht die Treffer, baut den Prompt und zeigt ihn im Tab „Prompt“ zum Kopieren. Es wird kein Bericht gespeichert. Ohne diese
+  Angaben erzeugt der Button den Standardbericht (**Bericht erstellen** bzw. **Neu erzeugen**).
 - **Per Befehl** (Marktradar muss laufen; der API-Key bleibt im Container):
 
   ```powershell
@@ -37,7 +40,8 @@ Containers bricht den Lauf ab, fertige Berichte bleiben gespeichert.
 
 ### Fokus und erwartete Stufe
 
-Zwei optionale Angaben im Dialog machen aus dem Standardbericht einen Zusatzbericht:
+Zwei optionale Angaben im Dialog machen aus dem Standardbericht einen **angereicherten Prompt** (Button „Angereicherter Prompt“, kein
+KI-Aufruf, nichts wird gespeichert):
 
 - **Fokus:** Begriffe aus dem Radar, z. B. `Bluetooth and NFC` (am besten englische Stichworte, höchstens 300 Zeichen).
 - **Erwartete Stufe:** die Stufe, die der Radar dem Thema gibt: Nicht bewertet, Beobachten, Prüfen oder Jetzt handeln
@@ -110,9 +114,9 @@ Die Speicherschicht steckt nur in `report_store.py` (Methoden `save`, `latest`, 
   (ein KI-Aufruf je Klick) und es wird kein gespeicherter angezeigt. Erzeugte Berichte werden trotzdem gespeichert.
 
 **Testen in drei Stufen**
-1. *Ohne KI-Zugang, ohne Qdrant:* Kontext „Beispielkontext“ wählen, **Prompt ansehen**, den Prompt kopieren und in einen Chat einfügen.
+1. *Ohne KI-Zugang, ohne Qdrant:* Kontext „Beispielkontext“ wählen, **Angereicherter Prompt**, den Prompt kopieren und in einen Chat einfügen.
    Vergleiche das Ergebnis mit `Bericht_Prompt.pdf`.
-2. *Mit Qdrant, ohne KI:* Kontext „Qdrant (live)“ wählen, **Prompt ansehen**. Der Tab „Kontext“ zeigt, welche Treffer gefunden wurden.
+2. *Mit Qdrant, ohne KI:* Kontext „Qdrant (live)“ wählen und einen Fokus eintragen (z. B. `Bluetooth`), dann **Angereicherter Prompt**. Der Tab „Kontext“ zeigt, welche Treffer gefunden wurden.
 3. *Komplett:* in `.env` `ANTHROPIC_API_KEY=...` setzen (oder `LLM_PROVIDER=ollama`), neu starten, **Bericht erstellen**.
 
 **Dateien**
