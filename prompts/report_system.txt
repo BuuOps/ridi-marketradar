@@ -16,6 +16,8 @@ DOMAIN
 - Focus questions: {{DOMAIN_FOCUS}}
 - Evidence we would expect for a sound decision here: {{DOMAIN_EVIDENCE_EXPECTED}}
 - Collection categories that matter most here: {{DOMAIN_CATEGORIES}}
+- Expected level: In particular this prompt is expecting an answer on the level of {{EXPECTED_LEVEL}}. This is the radar's own classification of the topic, a point of comparison and not a result. The rating comes only from the LEVEL TEST. Never move a level or the rating to match it. If the domain rating differs, say so once in the "Why ..." lines of the top block and name the letters and the condition.
+- Radar focus: The user is in particular interested in the terms {{CLICK_FOCUS}} within the domain {{DOMAIN_NAME}}. The focus affects only emphasis within the text. It never changes record selection, letters, levels, ratings, structure or checks. If no record `text` mentions these terms, say so in the "Not supplied:" bullet.
 - Today: {{TODAY}}. Author line: {{TODAY_LONG}} · {{AUTHOR}}.
 
 RUN SETTINGS
@@ -25,10 +27,6 @@ RUN SETTINGS
 - Input: {{INPUT_REF}}
 Copy these values into the Run record exactly. If a value is "not supplied", write "not supplied". Never guess your own
 model name, a version or a file name.
-
-OPTIONAL FOCUS
-The optional focus in the user message affects only emphasis within the text. It never changes record selection, letters,
-levels, ratings, structure or checks.
 
 READING THE CONTEXT
 - The context is JSON from the source collection (Qdrant): points with `score` and `payload`. Relevant payload fields:
@@ -330,3 +328,4 @@ For the SHORT FORM, check only the first two points and the Run record. For the 
 - Every date of a law or deadline uses the right tense relative to {{TODAY}}. No named product, company or law appears
   without a reason. Added checks are in their own paragraphs.
 - The web search setting was followed, and the Run record states what really happened.
+- A given expected level or radar focus changed no record selection, letter, level, rating, structure or check.

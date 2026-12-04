@@ -6944,7 +6944,8 @@ dialog.report-dlg { position: fixed; }
       <div class="rp-form">
         <label class="rp-full"><span id="rp-l-domain">Domäne</span><select class="select" id="rp-domain"></select></label>
         <label class="rp-full"><span id="rp-l-focus">Fokus (optional)</span><input class="input" id="rp-focus" maxlength="300" autocomplete="off"></label>
-        <label class="rp-full"><span id="rp-l-ctx">Kontext</span><select class="select" id="rp-ctx"></select></label>
+        <label><span id="rp-l-ctx">Kontext</span><select class="select" id="rp-ctx"></select></label>
+        <label><span id="rp-l-level">Erwartete Stufe (optional)</span><select class="select" id="rp-level"></select></label>
         <label hidden><span id="rp-l-lang">Berichtssprache</span><select class="select" id="rp-lang"></select></label>
         <label class="rp-full" hidden><span id="rp-l-author">Autor</span><input class="input" id="rp-author" maxlength="60" autocomplete="off"></label>
       </div>
@@ -6979,10 +6980,11 @@ dialog.report-dlg { position: fixed; }
   const dlg = $('report');
   const de = () => document.documentElement.lang !== 'en';
   const TXT = {
-    de: { copyFail: 'Der Browser hat das Kopieren blockiert. Im Tab „Prompt“ auf „Alles kopieren“ klicken.', again: 'Neu erzeugen', extra: 'Zusatzbericht erstellen', genAll: 'Alle erzeugen', confirmAll: (n) => 'Alle ' + n + ' Berichte neu erzeugen? Das sind bis zu ' + n + ' KI-Aufrufe und dauert einige Minuten.',
+    de: { lvl: 'Erwartete Stufe (optional)', lvlNone: '– keine –', lvlShort: 'Stufe', viaFocus: 'Fokus', lvls: { 'Not rated': 'Nicht bewertet', 'Observe': 'Beobachten', 'Evaluate': 'Prüfen', 'Take action': 'Jetzt handeln' },
+          copyFail: 'Der Browser hat das Kopieren blockiert. Im Tab „Prompt“ auf „Alles kopieren“ klicken.', again: 'Neu erzeugen', extra: 'Zusatzbericht erstellen', genAll: 'Alle erzeugen', confirmAll: (n) => 'Alle ' + n + ' Berichte neu erzeugen? Das sind bis zu ' + n + ' KI-Aufrufe und dauert einige Minuten.',
           loading: 'Gespeicherter Bericht wird geladen …', noneT: 'Noch kein Bericht', noneHelp: 'Für diese Domäne ist noch kein Bericht gespeichert. „Bericht erstellen“ erzeugt und speichert ihn.', noneSuffix: ' (noch kein Bericht)',
           created: 'Erstellt', recs: (n) => n + ' Treffer', stale: 'Der Prompt oder die Domänenwerte wurden seit diesem Bericht geändert. „Neu erzeugen“ aktualisiert ihn.', loadErr: 'Der gespeicherte Bericht konnte nicht geladen werden: ',
-          kinds: { focus: 'Zusatzbericht mit Fokus. Er ersetzt den Standardbericht nicht.', test: 'Testbericht aus dem Beispielkontext, keine echten Daten für diese Domäne. Er ersetzt den Standardbericht nicht.', language: 'Bericht in einer anderen Sprache. Er ersetzt den Standardbericht nicht.', incomplete: 'Unvollständiger Bericht. Er ersetzt den Standardbericht nicht.' },
+          kinds: { focus: 'Zusatzbericht mit Fokus oder erwarteter Stufe. Er ersetzt den Standardbericht nicht.', test: 'Testbericht aus dem Beispielkontext, keine echten Daten für diese Domäne. Er ersetzt den Standardbericht nicht.', language: 'Bericht in einer anderen Sprache. Er ersetzt den Standardbericht nicht.', incomplete: 'Unvollständiger Bericht. Er ersetzt den Standardbericht nicht.' },
           jobRun: (d, n, c) => 'Berichte werden erzeugt: ' + d + ' von ' + n + ' fertig, gerade ' + c + ' …', jobDone: (ok, bad) => 'Erzeugung beendet: ' + ok + ' gespeichert, ' + bad + ' fehlgeschlagen.',
           title: 'Bericht erstellen', sub: 'RIDI Development Radar · Berichtsgenerator', hConfig: 'Konfiguration', hOut: 'Ergebnis', readyT: 'Bericht bereit', domain: 'Domäne', focus: 'Fokus (optional)', ctx: 'Kontext', lang: 'Berichtssprache', author: 'Autor', close: 'Schließen',
           prompt: 'Prompt ansehen', run: 'Bericht erstellen', tReport: 'Bericht', tPrompt: 'Prompt', tCtx: 'Kontext', ctxQ: 'Qdrant (live)', ctxS: 'Beispielkontext (Bericht Networking and Sensors)',
@@ -6991,10 +6993,11 @@ dialog.report-dlg { position: fixed; }
           sys: 'Systemprompt', usr: 'Nutzernachricht', all: 'Prompt kopieren', allHint: (n) => 'Systemprompt und Nutzernachricht mit den Records in die Zwischenablage kopieren.', cut: 'Die Antwort wurde abgeschnitten (Token-Limit). LLM_MAX_TOKENS erhöhen.',
           records: (n, s) => n + ' Treffer, Quelle: ' + s, none: 'Keine Treffer gefunden.', err: 'Fehler: ', noServer: (c) => 'Der Server kennt die Berichtsfunktion nicht (' + c + ').',
           noServerHelp: 'Der laufende Server ist noch die alte Version. Neue Dateien (server.py, report.py, Ordner prompts) übernehmen und neu starten: docker compose up --build. Prüfen: http://localhost:8000/api/report/config muss JSON zeigen.', ready: 'Prompt erstellt.', done: (m) => 'Fertig' + (m ? ' (' + m + ')' : '') + '.' },
-    en: { copyFail: 'The browser blocked copying. Use “Copy all” in the Prompt tab.', again: 'Regenerate', extra: 'Generate additional report', genAll: 'Generate all', confirmAll: (n) => 'Regenerate all ' + n + ' reports? This means up to ' + n + ' AI calls and takes several minutes.',
+    en: { lvl: 'Expected level (optional)', lvlNone: '– none –', lvlShort: 'Level', viaFocus: 'Focus', lvls: { 'Not rated': 'Not rated', 'Observe': 'Observe', 'Evaluate': 'Evaluate', 'Take action': 'Take action' },
+          copyFail: 'The browser blocked copying. Use “Copy all” in the Prompt tab.', again: 'Regenerate', extra: 'Generate additional report', genAll: 'Generate all', confirmAll: (n) => 'Regenerate all ' + n + ' reports? This means up to ' + n + ' AI calls and takes several minutes.',
           loading: 'Loading stored report …', noneT: 'No report yet', noneHelp: 'No report is stored for this domain yet. “Generate Report” creates and stores it.', noneSuffix: ' (no report yet)',
           created: 'Created', recs: (n) => n + ' records', stale: 'The prompt or the domain settings have changed since this report. “Regenerate” updates it.', loadErr: 'The stored report could not be loaded: ',
-          kinds: { focus: 'Additional report with a focus. It does not replace the standard report.', test: 'Test report from the sample context, no real data for this domain. It does not replace the standard report.', language: 'Report in another language. It does not replace the standard report.', incomplete: 'Incomplete report. It does not replace the standard report.' },
+          kinds: { focus: 'Additional report with a focus or expected level. It does not replace the standard report.', test: 'Test report from the sample context, no real data for this domain. It does not replace the standard report.', language: 'Report in another language. It does not replace the standard report.', incomplete: 'Incomplete report. It does not replace the standard report.' },
           jobRun: (d, n, c) => 'Generating reports: ' + d + ' of ' + n + ' done, now ' + c + ' …', jobDone: (ok, bad) => 'Generation finished: ' + ok + ' saved, ' + bad + ' failed.',
           title: 'Generate Report', sub: 'RIDI Development Radar · Report Generator', hConfig: 'Report Configuration', hOut: 'Generated Output', readyT: 'Report ready', domain: 'Domain', focus: 'Focus (optional)', ctx: 'Context', lang: 'Report language', author: 'Author', close: 'Close',
           prompt: 'Show prompt', run: 'Generate Report', tReport: 'Report', tPrompt: 'Prompt', tCtx: 'Context', ctxQ: 'Qdrant (live)', ctxS: 'Sample context (Networking and Sensors report)',
@@ -7047,12 +7050,14 @@ dialog.report-dlg { position: fixed; }
   const status = (msg, isErr) => { const s = $('rp-status'); s.textContent = msg || ''; s.classList.toggle('is-error', !!isErr); };
   function applyText() {
     const t = T();
-    $('rp-title').textContent = t.title; $('rp-subtitle').textContent = t.sub; $('rp-h-config').textContent = t.hConfig; $('rp-h-out').textContent = t.hOut; $('rp-l-domain').textContent = t.domain; $('rp-l-focus').textContent = t.focus; $('rp-l-ctx').textContent = t.ctx;
+    $('rp-title').textContent = t.title; $('rp-subtitle').textContent = t.sub; $('rp-h-config').textContent = t.hConfig; $('rp-h-out').textContent = t.hOut; $('rp-l-domain').textContent = t.domain; $('rp-l-focus').textContent = t.focus; $('rp-l-ctx').textContent = t.ctx; $('rp-l-level').textContent = t.lvl;
     $('rp-l-lang').textContent = t.lang; $('rp-l-author').textContent = t.author; $('rp-close-t').textContent = t.close; $('rp-close').setAttribute('aria-label', t.close);
     $('rp-prompt').textContent = t.prompt; $('rp-all').textContent = t.genAll;
     $('rp-t-report').textContent = t.tReport; $('rp-t-prompt').textContent = t.tPrompt; $('rp-t-context').textContent = t.tCtx;
     const ctx = $('rp-ctx'); const v = ctx.value || 'qdrant';
     ctx.innerHTML = `<option value="qdrant">${esc(t.ctxQ)}</option><option value="sample">${esc(t.ctxS)}</option>`; ctx.value = v;
+    const lv = $('rp-level'); const lvv = lv.value;
+    lv.innerHTML = `<option value="">${esc(t.lvlNone)}</option>` + Object.entries(t.lvls).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join(''); lv.value = lvv;
     updateButtons();
   }
   const stored = () => !!cfg && cfg.mode !== 'live';
@@ -7063,7 +7068,7 @@ dialog.report-dlg { position: fixed; }
   }
   function updateButtons() {
     const t = T(); const ready = !!(cfg && cfg.llm.configured);
-    const additional = !!$('rp-focus').value.trim() || $('rp-ctx').value === 'sample';
+    const additional = !!$('rp-focus').value.trim() || !!$('rp-level').value || $('rp-ctx').value === 'sample';
     const exists = view.type === 'report' && view.meta.kind === 'standard' || !!(overview && overview[$('rp-domain').value]);
     $('rp-run-t').textContent = !stored() ? t.run : additional ? t.extra : exists ? t.again : t.run;
     $('rp-run').disabled = busy || !ready;
@@ -7087,7 +7092,7 @@ dialog.report-dlg { position: fixed; }
     try { const r = await fetch('/api/report/config'); if (!r.ok) throw new Error(String(r.status)); cfg = await r.json(); fillConfig(); return true; }
     catch (e) { status(T().err + T().noServer(e.message), true); return false; }
   }
-  async function open(code) {
+  async function open(code, opts) {
     applyText();
     if (!dlg.open) dlg.showModal();
     if (!(await load())) { $('rp-run').disabled = $('rp-prompt').disabled = $('rp-all').disabled = true; $('rp-p-report').innerHTML = `<p class="rp-hint">${esc(T().noServerHelp)}</p>`; scrollState(); return; }
@@ -7095,6 +7100,11 @@ dialog.report-dlg { position: fixed; }
     fillConfig();
     if (code && cfg.domains.some((d) => d.code === code)) $('rp-domain').value = code;
     selectDomain();
+    if (opts) { // from the radar: focus terms and the radar's level of the clicked topic
+      $('rp-focus').value = String(opts.focus || '').slice(0, 300);
+      $('rp-level').value = (cfg.levels || []).includes(opts.level) ? opts.level : '';
+      updateButtons();
+    }
     if (stored()) { loadOverview(); pollJob(); }
   }
   async function getJson(url) {
@@ -7181,14 +7191,14 @@ dialog.report-dlg { position: fixed; }
   function showContext(c) {
     const t = T();
     $('rp-p-context').innerHTML = `<p class="rp-hint">${esc(t.records(c.count, c.source === 'sample' ? t.ctxS : t.ctxQ))}</p>` + (c.records.length
-      ? '<div style="overflow-x:auto"><table class="rp-md" style="width:100%"><thead><tr><th>ID</th><th>chunk_id</th><th>Source</th><th>Category</th><th>Score</th></tr></thead><tbody>'
-        + c.records.map((r) => `<tr><td>${esc(String(r.id))}</td><td>${esc(r.chunk_id || '')}</td><td>${esc(r.source || '')}</td><td>${esc(r.category || '')}</td><td>${r.score != null ? Number(r.score).toFixed(3) : ''}</td></tr>`).join('') + '</tbody></table></div>'
+      ? '<div style="overflow-x:auto"><table class="rp-md" style="width:100%"><thead><tr><th>ID</th><th>chunk_id</th><th>Source</th><th>Category</th><th>Score</th><th>' + esc(t.viaFocus) + '</th></tr></thead><tbody>'
+        + c.records.map((r) => `<tr><td>${esc(String(r.id))}</td><td>${esc(r.chunk_id || '')}</td><td>${esc(r.source || '')}</td><td>${esc(r.category || '')}</td><td>${r.score != null ? Number(r.score).toFixed(3) : ''}</td><td>${(r.via || []).includes('focus') ? '✓' : ''}</td></tr>`).join('') + '</tbody></table></div>'
       : `<p>${esc(t.none)}</p>`);
   }
   function showReport(v) {
     const t = T(); const box = $('rp-p-report'); const m = v.meta;
     const when = new Date(m.created).toLocaleString(de() ? 'de-DE' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-    const info = [t.created + ': ' + when, 'Prompt ' + m.prompt_version, m.model, t.recs(m.record_count), m.focus ? t.focus.replace(/ \(.*\)/, '') + ': ' + m.focus : ''].filter(Boolean).join(' · ');
+    const info = [t.created + ': ' + when, 'Prompt ' + m.prompt_version, m.model, t.recs(m.record_count), m.focus ? t.focus.replace(/ \(.*\)/, '') + ': ' + m.focus : '', m.level ? t.lvlShort + ': ' + (t.lvls[m.level] || m.level) : ''].filter(Boolean).join(' · ');
     const notes = [v.saveError, m.truncated ? t.cut : '', t.kinds[m.kind], m.kind === 'standard' && promptNow && m.prompt_version !== promptNow ? t.stale : ''].filter(Boolean);
     box.innerHTML = `<p class="rp-hint" id="rp-meta">${esc(info)}</p>` + notes.map((n) => `<p class="rp-note">${esc(n)}</p>`).join('')
       + '<div class="row" style="margin-bottom:.5rem"><button type="button" class="btn btn--sm" id="rp-copy-md"></button><button type="button" class="btn btn--sm" id="rp-dl-md"></button></div>'
@@ -7211,7 +7221,7 @@ dialog.report-dlg { position: fixed; }
   }
   async function go(mode) {
     if (busy) return; busy = true; const t = T();
-    const body = { domain: $('rp-domain').value, focus: $('rp-focus').value, language: cfg.language, context: $('rp-ctx').value, author: $('rp-author').value, mode };
+    const body = { domain: $('rp-domain').value, focus: $('rp-focus').value, level: $('rp-level').value, language: cfg.language, context: $('rp-ctx').value, author: $('rp-author').value, mode };
     $('rp-prompt').disabled = true; updateButtons(); status(t.working);
     try {
       const r = await fetch('/api/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -7257,10 +7267,13 @@ dialog.report-dlg { position: fixed; }
   $('rp-all').addEventListener('click', generateAll);
   $('rp-domain').addEventListener('change', () => selectDomain());
   $('rp-focus').addEventListener('input', updateButtons);
+  $('rp-level').addEventListener('change', updateButtons);
   $('rp-ctx').addEventListener('change', updateButtons);
   $('rp-close').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', (ev) => { if (ev.target === dlg) dlg.close(); });
   for (const b of dlg.querySelectorAll('[data-tab]')) b.addEventListener('click', () => tab(b.dataset.tab));
+  // Entry point for the radar: window.MarktradarReport.open('T2', { focus: 'Bluetooth and NFC', level: 'Evaluate' })
+  window.MarktradarReport = { open: (code, opts) => open(code, opts) };
   applyText();
 })();
 </script>

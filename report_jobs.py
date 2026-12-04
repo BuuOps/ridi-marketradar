@@ -21,7 +21,7 @@ def kind_of(req, truncated, standard_language):
         return 'incomplete'
     if req['context'] != 'qdrant':
         return 'test'
-    if req['focus']:
+    if req['focus'] or req.get('level'):
         return 'focus'
     if req['language'] != standard_language:
         return 'language'
@@ -48,10 +48,13 @@ class Generator:
             'domain': req['domain'], 'domain_name': report.domain_by_code(req['domain'])['name'],
             'kind': kind_of(req, res['truncated'], self.language), 'language': req['language'],
             'prompt_version': res['prompt_version'], 'report_version': req['version'], 'model': res['model'],
-            'context_source': res['context']['source'], 'focus': req['focus'], 'truncated': res['truncated'],
+            'context_source': res['context']['source'], 'focus': req['focus'], 'level': req.get('level') or '',
+            'truncated': res['truncated'],
             'record_count': res['context']['count'],
             # all records that were sent to the LLM (the report text says which of them it used)
             'chunk_ids': [r['chunk_id'] for r in records if r.get('chunk_id')],
+            # the records that the focus queries found (all of them, including those that were also found by the domain queries)
+            'focus_chunk_ids': [r['chunk_id'] for r in records if r.get('chunk_id') and 'focus' in r.get('via', [])],
             'point_ids': [r['id'] for r in records],
         }
         try:
@@ -78,7 +81,7 @@ class Generator:
 
     def _one(self, code):
         cfg = report.public_config()
-        req = {'domain': code, 'focus': '', 'language': self.language, 'context': 'qdrant', 'mode': 'report',
+        req = {'domain': code, 'focus': '', 'level': '', 'language': self.language, 'context': 'qdrant', 'mode': 'report',
                'author': cfg['author'], 'version': cfg['version'], 'top_k': 10}
         for _ in range(BUSY_TRIES):
             try:

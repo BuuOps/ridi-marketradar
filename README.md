@@ -35,6 +35,32 @@ ein LLM schreibt den Bericht → der Server speichert ihn.
 „Alle erzeugen“ läuft im Hintergrund, eine Domäne nach der anderen. Der Dialog darf dabei geschlossen werden. Ein Neustart des
 Containers bricht den Lauf ab, fertige Berichte bleiben gespeichert.
 
+### Fokus und erwartete Stufe
+
+Zwei optionale Angaben im Dialog machen aus dem Standardbericht einen Zusatzbericht:
+
+- **Fokus:** Begriffe aus dem Radar, z. B. `Bluetooth and NFC` (am besten englische Stichworte, höchstens 300 Zeichen).
+- **Erwartete Stufe:** die Stufe, die der Radar dem Thema gibt: Nicht bewertet, Beobachten, Prüfen oder Jetzt handeln
+  (im Prompt: Not rated, Observe, Evaluate, Take action).
+
+Beide stehen im Systemprompt (Abschnitt DOMAIN) in je einer Zeile mit Platzhalter, `{{EXPECTED_LEVEL}}` und `{{CLICK_FOCUS}}`
+(plus `{{DOMAIN_NAME}}`). Ist eine Angabe leer, **entfällt die ganze Zeile** (`report.py`, `_fill`). Der Standardbericht ohne
+Fokus und Stufe bleibt also unverändert. Die Nutzernachricht enthält nur noch Domäne und Records.
+
+Die erwartete Stufe ist nur ein **Vergleichswert**. Das Rating bestimmt allein der LEVEL TEST aus den Records. Weicht es ab,
+sagt der Bericht das in den „Why …“-Zeilen. Der Fokus betont nur im Text, er ändert weder Auswahl noch Stufen noch Struktur.
+Findet kein Record die Fokus-Begriffe, steht das unter „Not supplied:“.
+
+**Suche nach dem Fokus.** Die Suche war schon eine Vektorsuche (Qdrant erzeugt den Vektor der Anfrage mit dem
+Embedding-Modell). Neu ist, wie der Fokus gesucht wird: nicht mehr dem langen Stichwortsatz der Domäne vorangestellt, wo er
+im Vektor verwässert, sondern als **zwei eigene Anfragen**: (1) der Fokus allein, (2) „Fokus in Domäne: Umfang“. Dazu kommen
+wie bisher die zwei Domänen-Anfragen. Treffer der Fokus-Anfragen behalten mindestens **60 %** der Plätze (`FOCUS_SHARE` in
+`report.py`), den Rest füllen die besten Treffer aller Anfragen. Eine Anfrage mit Zeitüberschreitung oder Serverfehler wird
+einmal wiederholt. Im Tab „Kontext“ zeigt die Spalte „Fokus“, welche Treffer die Fokus-Anfragen gefunden haben.
+
+Für den späteren Radar-Klick gibt es den Einstieg `window.MarktradarReport.open('T2', { focus: 'Bluetooth and NFC', level: 'Evaluate' })`.
+Der Radar ruft ihn noch nicht auf.
+
 ### Nachts erzeugen (Windows-Aufgabenplanung)
 
 Einmal in PowerShell ausführen, täglich um 02:00 Uhr (Pfad anpassen):
@@ -53,14 +79,14 @@ Ein automatischer Start nach neuen Daten ist nicht eingebaut. Nach einem Datenim
 
 Jeder erzeugte Bericht ist eine eigene Datei: `data/reports/<Domäne>/<Zeit in UTC>_<Sprache>_<Art>.md`. Alte Berichte bleiben erhalten.
 Am Anfang steht ein Metadatenblock (YAML, jeder Wert als JSON geschrieben): `id`, `created`, `domain`, `domain_name`, `kind`,
-`language`, `prompt_version`, `report_version`, `model`, `context_source`, `focus`, `truncated`, `record_count`, `chunk_ids`,
-`point_ids`. `chunk_ids` und `point_ids` nennen alle Records, die **an die KI gingen**. Welche der Bericht nutzt, steht in seinem Text.
+`language`, `prompt_version`, `report_version`, `model`, `context_source`, `focus`, `level`, `truncated`, `record_count`,
+`chunk_ids`, `focus_chunk_ids`, `point_ids`. `chunk_ids` und `point_ids` nennen alle Records, die **an die KI gingen**, `focus_chunk_ids` die davon, die die Fokus-Anfragen gefunden haben. Welche der Bericht nutzt, steht in seinem Text.
 Es wird nichts aus dem Berichtstext ausgewertet. Das ist für die spätere Ontologie offen (auch ihr Eingabeformat).
 
 | Art (`kind`) | Bedeutung | Wird im Radar als Bericht der Domäne gezeigt |
 |---|---|---|
 | `standard` | Qdrant, ohne Fokus, Standardsprache, vollständig | ja, der neueste |
-| `focus` | mit Fokus-Text | nein |
+| `focus` | mit Fokus-Text oder erwarteter Stufe | nein |
 | `test` | aus dem Beispielkontext | nein |
 | `language` | andere Sprache (z. B. `check_reports.py --language German`) | nein |
 | `incomplete` | am Token-Limit abgeschnitten | nein |
@@ -93,7 +119,7 @@ Die Speicherschicht steckt nur in `report_store.py` (Methoden `save`, `latest`, 
 - `prompts/report_system.txt`, `prompts/report_user.txt`: der Prompt mit Platzhaltern `{{...}}`.
 - `prompts/domains.json`: je Domäne Umfang, Leitfragen, erwartete Belege, Sammlungs-Kategorien und Suchanfrage.
 - `prompts/sample_context.json`: Beispielkontext aus dem Bericht.
-- `report.py`: Erzeugung (baut den Prompt, holt den Kontext, ruft das LLM). Nur Standardbibliothek.
+- `report.py`: Erzeugung (holt den Kontext mit Fokus-Suche, baut den Prompt, ruft das LLM). Nur Standardbibliothek.
 - `report_jobs.py`: erzeugt und speichert, einzeln oder als Hintergrundlauf.
 - `report_store.py`: Speicherung.
 - `tools/generate_reports.py`: Berichte im Voraus erzeugen.

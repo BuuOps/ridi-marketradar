@@ -146,6 +146,7 @@ class Handler(BaseHTTPRequestHandler):
             req = {
                 'domain': b.get('domain'),
                 'focus': str(b.get('focus') or '').strip()[:300],
+                'level': str(b.get('level') or '').strip(),
                 'language': b.get('language') or standard_language(),
                 'context': b.get('context') or 'qdrant',
                 'mode': b.get('mode') or 'prompt',
@@ -155,6 +156,7 @@ class Handler(BaseHTTPRequestHandler):
             }
             if req['domain'] not in {d['code'] for d in cfg['domains']}: raise ValueError
             if req['language'] not in report.LANGUAGES: raise ValueError
+            if req['level'] and req['level'] not in report.LEVELS: raise ValueError
             if req['context'] not in ('qdrant', 'sample') or req['mode'] not in ('prompt', 'report'): raise ValueError
             if not 3 <= req['top_k'] <= 20: raise ValueError
         except (ValueError, TypeError, AttributeError):
