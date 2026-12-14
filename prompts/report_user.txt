@@ -1,5 +1,9 @@
 Create the report for domain {{DOMAIN_CODE}} ({{DOMAIN_NAME}}).
-Optional focus from the radar (ignore if empty): {{CLICK_FOCUS}}
 
-For the answering of this prompt use the following context extracted from the document collection:
+{{#SOURCES}}For the answering of this prompt use the following context extracted from the document collection:
 {{CONTEXT_JSON}}
+{{/SOURCES}}{{#NO_SOURCES}}No records from the document collection were requested for this report. There is no context from the document collection.
+{{/NO_SOURCES}}{{#ONTOLOGY}}
+Facts from the RIDI knowledge graph (ontology) for this domain, as a second source (rows of variable and value):
+{{ONTOLOGY_JSON}}
+{{/ONTOLOGY}}

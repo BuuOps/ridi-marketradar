@@ -15,9 +15,12 @@ schickt Suchen an den Container aus dem Repo **ridi-data-sources**, der mit Qdra
 
 Berichte werden **im Voraus erzeugt und gespeichert**. Klick auf eine Domäne im Radar (z. B. „Vernetzung & Sensorik“) zeigt unten
 rechts den Button **Bericht: <Domäne>**. Er öffnet den Dialog mit dem gespeicherten Bericht samt Datum, Prompt-Version und Modell.
-Gibt es noch keinen, steht dort „Noch kein Bericht“. Der Button **Bericht** in der Kopfzeile öffnet denselben Dialog. Der Bericht hat
-immer dieselbe Gliederung (Vorlage: Bericht „Networking and Sensors“), nur der Inhalt richtet sich nach der Domäne und den Treffern
-aus der Quellen-Datenbank.
+Gibt es noch keinen, steht dort „Noch kein Bericht“. Der Button **Bericht** in der Kopfzeile öffnet denselben Dialog. Der Bericht ist **kurz** (je Eintrag höchstens 85 Wörter, keine Obergrenze für Gesamtlänge und Anzahl) und
+beantwortet je Neuigkeit oder Trend nur vier Fragen: Was ist neu? Warum ist es relevant? Wie ist die Relevanz bewertet? Wie soll damit
+verfahren werden (Stufe im Radar: Observe, Evaluate, Take action)? Jede brauchbare Quelle (Stufe 2 oder höher) bekommt einen Eintrag, am Ende steht eine Zeile „Run“ mit Modell,
+Prompt-Version, Eingabe und den genutzten Records. Quellen ohne Befund (Stufe 1) stehen nur in einem Schlusssatz „Not rated“. Die ausführliche Gliederung
+(Auswirkungstabellen, Plan, Roadmap, Risiken, Monitoring, Quellentabellen) gibt es nicht mehr. Die frühere lange Fassung des
+Prompts steht in der Git-Historie.
 
 Ablauf beim Erzeugen: Der Server sucht über den Data-Sources-Container passende Textstellen in Qdrant → der Prompt wird gefüllt →
 ein LLM schreibt den Bericht → der Server speichert ihn.
@@ -25,7 +28,7 @@ ein LLM schreibt den Bericht → der Server speichert ihn.
 ### Berichte erzeugen
 
 - **Im Dialog:** **Neu erzeugen** (bzw. **Bericht erstellen**) für die gewählte Domäne, **Alle erzeugen** für alle (mit Rückfrage).
-- **Mit Fokus, erwarteter Stufe oder Beispielkontext** heißt der Button **Angereicherter Prompt**. Er ruft kein LLM auf, sondern
+- **Mit Fokus, erwarteter Stufe, Beispielkontext oder abgewählter Quelle** (siehe unten) heißt der Button **Angereicherter Prompt**. Er ruft kein LLM auf, sondern
   sucht die Treffer, baut den Prompt und zeigt ihn im Tab „Prompt“ zum Kopieren. Es wird kein Bericht gespeichert. Ohne diese
   Angaben erzeugt der Button den Standardbericht (**Bericht erstellen** bzw. **Neu erzeugen**).
 - **Per Befehl** (Marktradar muss laufen; der API-Key bleibt im Container):
@@ -51,9 +54,9 @@ Beide stehen im Systemprompt (Abschnitt DOMAIN) in je einer Zeile mit Platzhalte
 (plus `{{DOMAIN_NAME}}`). Ist eine Angabe leer, **entfällt die ganze Zeile** (`report.py`, `_fill`). Der Standardbericht ohne
 Fokus und Stufe bleibt also unverändert. Die Nutzernachricht enthält nur noch Domäne und Records.
 
-Die erwartete Stufe ist nur ein **Vergleichswert**. Das Rating bestimmt allein der LEVEL TEST aus den Records. Weicht es ab,
-sagt der Bericht das in den „Why …“-Zeilen. Der Fokus betont nur im Text, er ändert weder Auswahl noch Stufen noch Struktur.
-Findet kein Record die Fokus-Begriffe, steht das unter „Not supplied:“.
+Die erwartete Stufe ist nur ein **Vergleichswert**. Die Stufen bestimmt allein der LEVEL TEST aus den Records. Weichen sie ab,
+sagt der Bericht das einmal im Satz unter der Überschrift. Der Fokus betont nur im Text, er ändert weder Auswahl noch Stufen noch
+Struktur. Findet kein Record die Fokus-Begriffe, steht das im selben Satz.
 
 **Suche nach dem Fokus.** Die Suche war schon eine Vektorsuche (Qdrant erzeugt den Vektor der Anfrage mit dem
 Embedding-Modell). Neu ist, wie der Fokus gesucht wird: nicht mehr dem langen Stichwortsatz der Domäne vorangestellt, wo er
@@ -64,6 +67,56 @@ einmal wiederholt. Im Tab „Kontext“ zeigt die Spalte „Fokus“, welche Tre
 
 Für den späteren Radar-Klick gibt es den Einstieg `window.MarktradarReport.open('T2', { focus: 'Bluetooth and NFC', level: 'Evaluate' })`.
 Der Radar ruft ihn noch nicht auf.
+
+### Ontologie (optional)
+
+Das Radar kann Fakten aus der Ontologie (Repo **RIDI-Knowledge-Graph**, Apache Jena Fuseki mit Middleware) als **zweite Quelle** in den
+Prompt nehmen. Die Ontologie bleibt ein eigener Dienst. Das Radar ruft nur ihre Lese-API auf (`/api/v1/examples?tag=domain` und
+`/api/v1/query`), es schreibt nichts und liest nie direkt aus Fuseki.
+
+1. Im Ordner der Ontologie-Repo: `docker compose up --build -d`, dann `http://localhost:8100/api/v1/health` prüfen (`ok`).
+2. In der `.env` des Radars: `ONTOLOGY_URL=http://host.docker.internal:8100` (leer = aus). Hat die Ontologie `API_KEYS`, auch
+   `ONTOLOGY_API_KEY=...` setzen. Radar neu starten.
+3. Im Dialog zeigt der Tab „Kontext“ eine Zeile „Ontologie: n Zeilen im Prompt“, oder den Grund, warum nichts kam.
+
+Welche Zeilen kommen, bestimmt die Domänenabfrage der Ontologie (`queries/domains/<Domäne>.rq` in deren Repo). Die Domäne `CI` des Radars
+heißt dort `X`. Die Zeilen stehen in der Nutzernachricht und sind im Systemprompt als zweite Quelle erklärt (Abschnitt ONTOLOGY FACTS).
+
+**Wie die Ontologie bewertet wird (ab Prompt-Version nach dem 13.12.):** Die Zeilen fließen in die Bewertung ein, bleiben aber getrennt
+von den Records:
+
+- Jede genutzte Zeile bekommt eine Referenz `O1`, `O2` … (nie einen Record-Buchstaben) und wird im Text als „ontology“ gekennzeichnet.
+  Die Record-Buchstaben werden nur aus den Records vergeben und ändern sich nicht, wenn Zeilen dazukommen.
+- Die Zeilen durchlaufen den **LEVEL TEST** wie Records. Als „Text“ einer Zeile gelten Label, Beschreibung, `evidenceStatus` und
+  Relevanz. Eine Zeile, die nur etwas benennt (Ankündigung, Beispiel) und keine Aussage zu Technik, Anforderung, Markt oder Regel macht,
+  hat keinen Befund: Stufe 1. Eine Einschränkung, die die Zeile über sich selbst nennt („illustrative example“, „not a verified
+  product“), wird im Bericht als Grenze genannt, ändert aber die Stufe nicht.
+- Nennt eine Zeile denselben Standard oder dieselbe Funktion wie ein Record, gehört sie zu dessen Entwicklung (z. B. `A+O1`).
+  Deckt kein Record sie ab, bildet sie eine eigene Entwicklung. Die Stufe einer Entwicklung ist die höchste unter ihren Records und
+  Zeilen. Ein Record-Level ändert eine Zeile nie. Stufe 4 erreicht eine Zeile nur mit den Belegen, die Stufe 4 verlangt.
+- Zeilen erscheinen im Bericht mit ihrer Referenz (`O1` …) und als „ontology“ gekennzeichnet. Die Run-Zeile am Ende nennt, wie viele
+  Zeilen geliefert und genutzt wurden.
+- **Wirkung:** Die Ontologie kann damit die Stufen eines Berichts verändern. Läufe mit und ohne Ontologie sind nicht mehr direkt
+  vergleichbar (zum Vergleich `"ontology": false` an `/api/report` senden). Die Beispielzeilen der Ontologie (`ridi:Example…`) werden
+  wie die übrigen behandelt. Ihre Selbstauskunft „nicht verifiziertes Produkt“ steht im Bericht als Grenze.
+
+**Quellen im Dialog an- und abwählen.** Unter „Kontext“ und „Erwartete Stufe“ gibt es zwei Kontrollkästchen, beide standardmäßig an:
+
+| Kontrollkästchen | Aus bedeutet | Prompt |
+|---|---|---|
+| **Sources (Qdrant-Records)** | keine Textstellen aus der Dokumentensammlung, es wird nicht in Qdrant gesucht | Der Systemprompt bekommt den Abschnitt NO COLLECTION RECORDS, die Nutzernachricht nennt keine Records. Mit Ontologie entsteht der Bericht nur aus den Ontologie-Zeilen (Stufe höchstens Observe, keine Record-Buchstaben). Ohne Ontologie entsteht die Kurzform. |
+| **Ontologie** | keine Ontologie-Zeilen | Der Abschnitt ONTOLOGY FACTS und der Zeilenblock entfallen (wie bei ausgeschalteter Ontologie). |
+
+Ist keine Ontologie eingerichtet (`ONTOLOGY_URL` leer), ist ihr Kästchen aus und gesperrt. Ist eines der Kästchen aus, heißt der Button
+„Angereicherter Prompt“: Es entsteht nur der Prompt (Tab „Prompt“), kein KI-Aufruf und kein gespeicherter Bericht. Der Standardbericht
+(beide an) bleibt unverändert. Über die API (`POST /api/report`, Felder `sources` und `ontology`, Standard `true`) lässt sich auch ein Bericht
+mit abgewählter Quelle erzeugen. Er wird als `kind: focus` gespeichert (Metadaten `sources_requested`, `ontology_requested`) und ersetzt
+den Standardbericht nicht.
+
+Ist die Ontologie aus oder nicht erreichbar, entfällt dieser Teil des Prompts ganz, der Bericht entsteht wie bisher. Der Stand steht in
+der Antwort von `/api/report` (`ontology.status`: `ok`, `empty`, `error`, `off`) und im Metadatenblock gespeicherter Berichte
+(`ontology_rows`). Die Prompt-Version ändert sich durch diese Erweiterung, vorhandene Standardberichte gelten danach als „veraltet“ und
+werden mit **Alle erzeugen** neu erzeugt.
 
 ### Nachts erzeugen (Windows-Aufgabenplanung)
 
@@ -84,7 +137,7 @@ Ein automatischer Start nach neuen Daten ist nicht eingebaut. Nach einem Datenim
 Jeder erzeugte Bericht ist eine eigene Datei: `data/reports/<Domäne>/<Zeit in UTC>_<Sprache>_<Art>.md`. Alte Berichte bleiben erhalten.
 Am Anfang steht ein Metadatenblock (YAML, jeder Wert als JSON geschrieben): `id`, `created`, `domain`, `domain_name`, `kind`,
 `language`, `prompt_version`, `report_version`, `model`, `context_source`, `focus`, `level`, `truncated`, `record_count`,
-`chunk_ids`, `focus_chunk_ids`, `point_ids`. `chunk_ids` und `point_ids` nennen alle Records, die **an die KI gingen**, `focus_chunk_ids` die davon, die die Fokus-Anfragen gefunden haben. Welche der Bericht nutzt, steht in seinem Text.
+`ontology_rows`, `chunk_ids`, `focus_chunk_ids`, `point_ids`. `chunk_ids` und `point_ids` nennen alle Records, die **an die KI gingen**, `focus_chunk_ids` die davon, die die Fokus-Anfragen gefunden haben. Welche der Bericht nutzt, steht in seinem Text.
 Es wird nichts aus dem Berichtstext ausgewertet. Das ist für die spätere Ontologie offen (auch ihr Eingabeformat).
 
 | Art (`kind`) | Bedeutung | Wird im Radar als Bericht der Domäne gezeigt |
@@ -96,7 +149,7 @@ Es wird nichts aus dem Berichtstext ausgewertet. Das ist für die spätere Ontol
 | `incomplete` | am Token-Limit abgeschnitten | nein |
 
 Schlägt eine Erzeugung fehl, bleibt der bisherige Bericht stehen. Liefert die Suche ohne Fehler keine Treffer, entsteht die Kurzform
-(Rating 1) und wird der neue Standardbericht. Die Trefferzahl steht im Dialog und in der Ausgabe von `generate_reports.py`.
+(ein bis zwei Sätze, höchstens 80 Wörter) und wird der neue Standardbericht. Die Trefferzahl steht im Dialog und in der Ausgabe von `generate_reports.py`.
 Zusatzberichte sind nach dem Domänenwechsel nicht mehr im Dialog zu sehen, nur noch als Datei.
 `tools/check_reports.py` erzeugt über denselben Weg: Auch seine Berichte werden gespeichert, ein Lauf mit Qdrant in der
 Standardsprache liefert also neue Standardberichte.
@@ -151,6 +204,7 @@ py tools/check_reports.py --context sample       # Kontrolle: T2-Beispieldaten i
 py tools/check_reports.py --language German
 ```
 
-Ergebnisse liegen in `report_tests/<Datum>/`. Das Skript prüft Struktur, 9 Wirkungsbereiche, 7 Quellenkategorien,
-Rating-Regeln, Meta-Wörter ("system prompt"), T2-Begriffe in fremden Domänen und Zahlen ohne Beleg im Kontext.
-Inhaltliche Richtigkeit prüft es nicht.
+Ergebnisse liegen in `report_tests/<Datum>/`. Das Skript prüft den kurzen Aufbau (je Eintrag vier beschriftete
+Zeilen und etwa 85 Wörter, keine Tabellen, keine Abschnitte der früheren langen Fassung, Run-Zeile am Ende),
+die Stufenregeln (Stufe 3 oder 4 nur bei genug Records oder Ontologie-Zeilen), Meta-Wörter („system prompt“), T2-Begriffe in fremden
+Domänen und Zahlen ohne Beleg im Kontext. Inhaltliche Richtigkeit prüft es nicht. Die Beschriftungen werden nur auf Englisch geprüft.

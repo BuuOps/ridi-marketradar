@@ -7,9 +7,11 @@ Start the Marktradar first (docker compose up), then in the marktradar folder:
   py tools/check_reports.py --domains T1,L,S         only these domains
   py tools/check_reports.py --prompt-only            no LLM: only builds the prompts and checks them (no API key needed)
   py tools/check_reports.py --context sample         control test: the T2 sample records for EVERY domain.
-                                                     Only T2 should get a rich report, the others must stay thin (rating 1 or 2)
-  py tools/check_reports.py --language German
+                                                     Only T2 should get rich items, the others must stay thin (level 2 or none)
+  py tools/check_reports.py --language German        (the label checks are written for English; German gets the basic checks)
 
+The report has one item per usable source, each with four labelled lines and at most 85 words, and a final "Run:" line.
+There is no limit on the number of items or on the total length.
 Reports are saved in report_tests/<date>/<domain>.md. Standard library only.
 """
 import argparse
@@ -23,14 +25,13 @@ from datetime import date
 from pathlib import Path
 
 BASE = 'http://127.0.0.1:8000'
-HEADINGS = ['## Developments and potential impact', '## Impact on business and production', '## Evaluation plan', '### Priorities',
-            '### Roadmap', '### Decision triggers', '## Risks and responses', '## Monitoring', '## Sources: origin and classification',
-            '### By category', '### Origin and available evidence', '## Evidence limits and gaps', '## Appendix']
-AREAS = ['Portfolio and architecture', 'Electronics and mechanics', 'Assembly and test', 'Quality and traceability', 'Variant management',
-         'Purchasing', 'Software and IT', 'Sales', 'Service']
-CATEGORIES = ['customer needs', 'renovation and market demand', 'technology', 'future regulation', 'labour-related', 'research and adjacent',
-              'market structure']
+LABELS = ['**What is new:**', '**Why it matters:**', '**Relevance:**', '**Level and handling:**']
+MAX_ITEM_WORDS, SHORT_FORM_WORDS = 85, 80
 META = ['system prompt', 'domain brief', 'placeholder', 'context records json', 'expected types']
+# sections of the former long report: they must not come back
+OLD_SECTIONS = ['## Developments and potential impact', '## Impact on business and production', '## Evaluation plan', '### Priorities',
+                '### Roadmap', '### Decision triggers', '## Risks and responses', '## Monitoring', '## Sources:', '## Evidence limits',
+                '## Appendix', '### Run record']
 # distinctive terms of the T2 sample records: must not appear in other domains unless the records contain them
 T2_TERMS = ['bluetooth', 'nlc', 'zhaga', 'espacenet', 'forklift']
 
@@ -54,51 +55,78 @@ def call(body, timeout=420):
 def check_prompt(res):
     issues = []
     text = res['prompt']['system'] + res['prompt']['user']
-    left = sorted(set(re.findall(r'\{\{\w+\}\}', text)))
+    left = sorted(set(re.findall(r'\{\{[#/]?\w+\}\}', text)))
     if left:
         issues.append(('FAIL', 'unfilled placeholders: ' + ', '.join(left)))
     if res['context']['count'] == 0:
         issues.append(('WARN', 'no context records found (is Qdrant connected?)'))
     elif res['context']['count'] < 3:
-        issues.append(('WARN', f"only {res['context']['count']} records: report must stay thin"))
+        issues.append(('WARN', f"only {res['context']['count']} records: items must stay at Observe"))
     return issues
 
 
-def check_report(res, domain, name):
+def split_report(md):
+    """(body, run line). The run line is the last line that starts with 'Run:' and is not counted as words."""
+    lines = md.strip().split('\n')
+    run = [i for i, ln in enumerate(lines) if ln.strip().startswith('Run:')]
+    if not run:
+        return md.strip(), ''
+    i = run[-1]
+    return '\n'.join(lines[:i]).strip(), '\n'.join(lines[i:]).strip()
+
+
+def highest_level(md):
+    levels = [int(x) for x in re.findall(r'\(level\s*(\d)', md, flags=re.I)]
+    return max(levels) if levels else None
+
+
+def check_report(res, domain, name, language='English'):
     md = res.get('report') or ''
     issues = []
     ctx = json.dumps(res['prompt']['user']).lower()
     n = res['context']['count']
-    m = re.search(r'\*\*Rating:\s*(\d)', md)
-    rating = int(m.group(1)) if m else None
-    if rating is None:
-        issues.append(('FAIL', 'no "**Rating: n, ...**" line'))
+    rows = (res.get('ontology') or {}).get('count', 0)
+    body, run = split_report(md)
+    words = len(body.split())
+    level = highest_level(body)
     if not md.lstrip().startswith('# RIDI Development Radar'):
         issues.append(('FAIL', 'title missing or text before the title'))
     if name.lower() not in md.split('\n', 1)[0].lower():
         issues.append(('FAIL', f'title does not name the domain "{name}"'))
-    if n == 0:
-        if rating != 1:
-            issues.append(('FAIL', 'no records, but rating is not 1'))
-        if 'no context records were supplied' not in md.lower():
+    if not run:
+        issues.append(('FAIL', 'final "Run:" line missing'))
+    elif n and not any(str(r.get('id')) in run for r in res['context']['records']) and 'none' not in run.lower():
+        issues.append(('WARN', 'Run line names no point ID of the supplied records'))
+    items = re.findall(r'^### ', body, flags=re.M)
+    if '|' in body:
+        issues.append(('FAIL', 'a table is in the report (the report has no tables)'))
+    for h in OLD_SECTIONS:
+        if h.lower() in md.lower():
+            issues.append(('FAIL', f'section of the former long report: {h}'))
+    if n == 0 and rows == 0:
+        if items:
+            issues.append(('FAIL', 'no records and no ontology rows, but the report has items (short form expected)'))
+        if words > SHORT_FORM_WORDS + 20:
+            issues.append(('FAIL', f'short form has {words} words (max {SHORT_FORM_WORDS})'))
+        if language == 'English' and 'no context records were supplied' not in md.lower():
             issues.append(('WARN', 'short form sentence "No context records were supplied" missing'))
     else:
-        for h in HEADINGS:
-            if h.lower() not in md.lower():
-                issues.append(('FAIL', f'heading missing: {h}'))
-        for a in AREAS:
-            if a.lower() not in md.lower():
-                issues.append(('FAIL', f'impact area missing: {a}'))
-        for c in CATEGORIES:
-            if c not in md.lower():
-                issues.append(('FAIL', f'category row missing: {c}'))
-        if n < 3 and rating and rating > 2:
-            issues.append(('FAIL', f'only {n} records but rating {rating} (max 2)'))
-        if rating == 4:
-            issues.append(('WARN', 'rating 4: check that named tenders, binding rules or proven gaps support it'))
-        for rec in res['context']['records']:
-            if rec.get('chunk_id') and rec['chunk_id'] not in md:
-                issues.append(('WARN', f"record not mentioned (used or listed as not used): {rec['chunk_id']}"))
+        if not items:
+            issues.append(('WARN', 'no item in the report'))
+        if language == 'English':
+            for block in re.split(r'\n(?=### )', body)[1:]:
+                head = block.split('\n', 1)[0]
+                if len(block.split()) > MAX_ITEM_WORDS + 15:
+                    issues.append(('WARN', f'item "{head[:40]}": {len(block.split())} words (max {MAX_ITEM_WORDS})'))
+                for lab in LABELS:
+                    if lab.lower() not in block.lower():
+                        issues.append(('FAIL', f'item "{head[:40]}": label missing {lab}'))
+                if not re.search(r'\(level\s*\d', block, flags=re.I):
+                    issues.append(('WARN', f'item "{head[:40]}": no "(level n)" in the handling line'))
+        if n + rows < 3 and level and level > 2:
+            issues.append(('FAIL', f'only {n} records and {rows} rows but level {level} (max 2)'))
+        if level == 4:
+            issues.append(('WARN', 'level 4: check that named tenders, binding rules or proven gaps support it'))
     low = md.lower()
     for w in META:
         if w in low:
@@ -112,7 +140,7 @@ def check_report(res, domain, name):
             issues.append(('WARN', f'figure not found in the records: {num}'))
     if res.get('truncated'):
         issues.append(('FAIL', 'answer was cut off (LLM_MAX_TOKENS)'))
-    return rating, issues
+    return level, words, issues
 
 
 def main():
@@ -142,24 +170,25 @@ def main():
     for code in codes:
         t0 = time.time()
         try:
-            res = call({'domain': code, 'context': a.context, 'language': a.language,
+            res = call({'domain': code, 'context': a.context, 'language': a.language, 'ontology': a.context == 'qdrant',
                         'mode': 'prompt' if a.prompt_only else 'report'})
         except RuntimeError as e:
-            rows.append((code, '-', '-', 'FAIL', str(e))); worst = 2; continue
+            rows.append((code, '-', '-', '-', 'FAIL', str(e))); worst = 2; continue
         version = res.get('prompt_version', version)
         if a.prompt_only:
-            rating, issues = None, check_prompt(res)
+            level, words, issues = None, None, check_prompt(res)
             (out / f'{code}_prompt.txt').write_text(res['prompt']['system'] + '\n\n=====\n\n' + res['prompt']['user'], encoding='utf-8')
         else:
-            rating, issues = check_report(res, code, names[code])
+            level, words, issues = check_report(res, code, names[code], a.language)
             (out / f'{code}.md').write_text(res['report'] + f"\n\n<!-- prompt-version: {res.get('prompt_version')} -->\n", encoding='utf-8')
         status = 'FAIL' if any(s == 'FAIL' for s, _ in issues) else 'WARN' if issues else 'OK'
         worst = max(worst, {'OK': 0, 'WARN': 1, 'FAIL': 2}[status])
-        rows.append((code, res['context']['count'], rating if rating else '-', status, '; '.join(f'{s}: {m}' for s, m in issues) or f'{time.time() - t0:.0f}s'))
+        rows.append((code, res['context']['count'], level if level else '-', words if words else '-', status,
+                     '; '.join(f'{s}: {m}' for s, m in issues) or f'{time.time() - t0:.0f}s'))
     print(f"\nPrompt {version}  context={a.context}  language={a.language}  -> {out}\n")
-    print(f"{'Domain':7}{'Records':9}{'Rating':8}{'Result':8}Notes")
+    print(f"{'Domain':7}{'Records':9}{'Level':7}{'Words':7}{'Result':8}Notes")
     for r in rows:
-        print(f'{r[0]:7}{str(r[1]):9}{str(r[2]):8}{r[3]:8}{r[4]}')
+        print(f'{r[0]:7}{str(r[1]):9}{str(r[2]):7}{str(r[3]):7}{r[4]:8}{r[5]}')
     sys.exit(worst)
 
 

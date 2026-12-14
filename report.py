@@ -5,6 +5,7 @@ Standard library only, like server.py. Used by server.py routes /api/report and 
 import hashlib
 import json
 import os
+import re
 import threading
 import time
 from datetime import date
@@ -19,6 +20,16 @@ LEVELS = ('Not rated', 'Observe', 'Evaluate', 'Take action')   # the four radar 
 MAX_TEXT = 1500          # characters of `text` kept per context record
 FOCUS_SHARE = 60         # percent of the places in the context kept for records found by the focus queries
 OPTIONAL_VALUES = ('CLICK_FOCUS', 'EXPECTED_LEVEL')   # a template line with one of these is left out when the value is empty
+ONTOLOGY_NS = 'https://example.org/ridi-radar#'   # shown as `ridi:` in the prompt
+ONTOLOGY_MAX_ROWS = 30
+ONTOLOGY_MAX_VALUE = 400     # characters per value
+ONTOLOGY_CODES = {'CI': 'X'}  # radar domain code -> domain code in the ontology repo (only the last one differs)
+# {{#NAME}}...{{/NAME}} in a prompt file: the block stays only when the value behind it is not empty
+#   ONTOLOGY    ontology rows are in the prompt
+#   SOURCES     collection records are in the prompt (the normal case)
+#   NO_SOURCES  the run was started without collection records ("Sources" switched off)
+BLOCKS = {'ONTOLOGY': 'ONTOLOGY_JSON', 'SOURCES': 'SOURCES_ON', 'NO_SOURCES': 'NO_SOURCES'}
+EMPTY_CONTEXT = {'result': {'points': []}, 'status': 'ok'}
 _lock = threading.Semaphore(1)   # one report at a time: protects cost and the LLM backend
 
 
@@ -55,6 +66,7 @@ def llm_config():
 def public_config():
     return {'domains': [{'code': d['code'], 'name': d['name'], 'label_de': d['label_de']} for d in domains()],
             'llm': llm_config(), 'languages': list(LANGUAGES), 'levels': list(LEVELS),
+            'ontology': {'configured': bool((os.getenv('ONTOLOGY_URL') or '').strip())},
             'author': os.getenv('REPORT_AUTHOR', 'Marktradar'), 'version': os.getenv('REPORT_VERSION', 'v1')}
 
 
@@ -139,6 +151,40 @@ def fetch_context(domain, focus, top_k, search_raw):
     return {'result': {'points': [_trim(p) for p in ranked]}, 'status': 'ok'}, via
 
 
+def ontology_rows(result):
+    """Flat rows from a SPARQL JSON result (the ontology API): [{variable: value}, ...].
+    Own IRIs are shortened to `ridi:...`, empty values are dropped, identical rows are merged."""
+    rows, seen = [], set()
+    for b in ((result or {}).get('results') or {}).get('bindings') or []:
+        row = {}
+        for var, term in b.items():
+            value = str((term or {}).get('value') or '').strip()
+            if not value:
+                continue
+            if value.startswith(ONTOLOGY_NS):
+                value = 'ridi:' + value[len(ONTOLOGY_NS):]
+            row[var] = value[:ONTOLOGY_MAX_VALUE] + (' [...]' if len(value) > ONTOLOGY_MAX_VALUE else '')
+        key = json.dumps(row, sort_keys=True)
+        if row and key not in seen:
+            seen.add(key)
+            rows.append(row)
+    return rows[:ONTOLOGY_MAX_ROWS]
+
+
+def fetch_ontology(domain, ontology_raw):
+    """Facts of one domain from the ontology. Returns (rows, info). Never raises: the report works without them."""
+    info = {'status': 'off', 'count': 0, 'error': None}
+    if ontology_raw is None:
+        return [], info
+    try:
+        rows = ontology_rows(ontology_raw(ONTOLOGY_CODES.get(domain['code'], domain['code'])))
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        info.update(status='error', error=f'Ontology not reachable ({type(exc).__name__})')
+        return [], info
+    info.update(status='ok' if rows else 'empty', count=len(rows))
+    return rows, info
+
+
 def today_long(lang, d=None):
     d = d or date.today()
     return f'{d.day:02d}.{d.month:02d}.{d.year}' if lang == 'German' else f'{d:%b} {d.day}, {d.year}'
@@ -146,6 +192,9 @@ def today_long(lang, d=None):
 
 def _fill(text, values):
     """Fills the {{PLACEHOLDERS}}. A line about an optional value (focus, expected level) is left out when it is empty."""
+    def block(m):
+        return m.group(2) if values.get(BLOCKS.get(m.group(1), '')) else ''
+    text = re.sub(r'\{\{#(\w+)\}\}\n?(.*?)\{\{/\1\}\}\n?', block, text, flags=re.S)
     lines = [ln for ln in text.split('\n')
              if not any('{{' + k + '}}' in ln and not values[k] for k in OPTIONAL_VALUES)]
     text = '\n'.join(lines)
@@ -154,7 +203,8 @@ def _fill(text, values):
     return text.strip()
 
 
-def build_prompt(domain, context, focus, lang, author, version, today=None, run_info=None, level=''):
+def build_prompt(domain, context, focus, lang, author, version, today=None, run_info=None, level='', ontology=None,
+                 sources=True):
     today = today or date.today()
     info = run_info or {}
     values = {
@@ -168,6 +218,9 @@ def build_prompt(domain, context, focus, lang, author, version, today=None, run_
         'INPUT_REF': info.get('input_ref') or 'not supplied',
         'CLICK_FOCUS': focus or '',
         'EXPECTED_LEVEL': level or '',
+        'ONTOLOGY_JSON': json.dumps(ontology, ensure_ascii=False) if ontology else '',
+        'SOURCES_ON': '' if not sources else 'yes',
+        'NO_SOURCES': '' if sources else 'yes',
         'CONTEXT_JSON': json.dumps(context, ensure_ascii=False, indent=1),
     }
     out = [_fill(_read(name), values) for name in ('report_system.txt', 'report_user.txt')]
@@ -204,30 +257,40 @@ def call_llm(system, user):
         raise ReportError(502, 'LLM not reachable or returned an invalid answer')
 
 
-def run(req, search_raw):
-    """req: validated dict from server.py. Returns the JSON answer."""
+def run(req, search_raw, ontology_raw=None):
+    """req: validated dict from server.py. Returns the JSON answer.
+    req['sources'] False: no collection records (no Qdrant search). req['ontology'] False: no ontology rows."""
     domain = domain_by_code(req['domain'])
     level = req.get('level') or ''
+    sources = req.get('sources', True)
     via = {}
-    if req['context'] == 'sample':
+    if not sources:
+        context = EMPTY_CONTEXT
+    elif req['context'] == 'sample':
         context = sample_context()
     else:
         try:
             context, via = fetch_context(domain, req['focus'], req['top_k'], search_raw)
         except (HTTPError, URLError, TimeoutError, OSError, ValueError, TypeError, KeyError, AttributeError):
             raise ReportError(502, 'Context search unavailable (Data Sources / Qdrant)')
-    digest = hashlib.sha256(json.dumps(context, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()[:8]
-    run_info = {'model': llm_config()['model'] if req['mode'] == 'report' else '',
-                'input_ref': f"{req['context']} context, sha256 {digest}"}
+    onto_rows, onto = fetch_ontology(domain, ontology_raw if req.get('ontology', True) else None)
+    if sources:
+        digest = hashlib.sha256(json.dumps(context, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()[:8]
+        input_ref = f"{req['context']} context, sha256 {digest}"
+    else:
+        input_ref = 'no collection records requested'
+    if onto_rows:
+        input_ref += '; ontology %d rows, sha256 %s' % (len(onto_rows), hashlib.sha256(json.dumps(onto_rows, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()[:8])
+    run_info = {'model': llm_config()['model'] if req['mode'] == 'report' else '', 'input_ref': input_ref}
     prompt = build_prompt(domain, context, req['focus'], req['language'], req['author'], req['version'],
-                          run_info=run_info, level=level)
+                          run_info=run_info, level=level, ontology=onto_rows, sources=sources)
     points = context['result']['points']
     out = {'domain': domain['code'], 'prompt': prompt, 'prompt_version': prompt_version(),
-           'context': {'source': req['context'], 'count': len(points), 'records': [
+           'context': {'source': req['context'] if sources else 'none', 'count': len(points), 'records': [
                {'id': p.get('id'), 'score': p.get('score'), 'via': via.get(p.get('id'), []),
                 **{k: (p.get('payload') or {}).get(k) for k in ('chunk_id', 'source', 'category', 'source_url')}}
                for p in points]},
-           'report': None, 'truncated': False, 'model': None}
+           'ontology': onto, 'report': None, 'truncated': False, 'model': None}
     if req['mode'] == 'report':
         if not _lock.acquire(blocking=False):
             raise ReportError(429, 'A report is already being created. Try again in a moment.')

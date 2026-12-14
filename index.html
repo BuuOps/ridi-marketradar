@@ -6893,6 +6893,10 @@ dialog.report-dlg::backdrop { background: var(--color-overlay); }
 .rp-form { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .rp-form label { display: grid; gap: 0.4rem; font-size: var(--text-sm); color: var(--color-text-subtle); font-weight: 500; }
 .rp-form .rp-full { grid-column: 1 / -1; }
+.rp-form .rp-checks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.6rem 1.75rem; }
+.rp-form label.rp-check { display: flex; align-items: center; gap: 0.55rem; cursor: pointer; }
+.rp-form label.rp-check input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--color-primary, currentColor); }
+.rp-form label.rp-check.is-off { opacity: 0.55; cursor: not-allowed; }
 .rp-form label[hidden] { display: none; }
 .rp-form .input, .rp-form .select { min-height: 3rem; border-radius: var(--radius-lg); font-size: var(--text-md); }
 .rp-cta { display: flex; align-items: center; justify-content: center; gap: 0.6rem; width: 100%; min-height: 3.25rem; margin-top: 1.25rem; border-radius: var(--radius-lg); font-size: var(--text-md); font-weight: 600; }
@@ -6946,6 +6950,10 @@ dialog.report-dlg { position: fixed; }
         <label class="rp-full"><span id="rp-l-focus">Fokus (optional)</span><input class="input" id="rp-focus" maxlength="300" autocomplete="off"></label>
         <label><span id="rp-l-ctx">Kontext</span><select class="select" id="rp-ctx"></select></label>
         <label><span id="rp-l-level">Erwartete Stufe (optional)</span><select class="select" id="rp-level"></select></label>
+        <div class="rp-checks" role="group" id="rp-checks">
+          <label class="rp-check" id="rp-w-src"><input type="checkbox" id="rp-src" checked><span id="rp-l-src">Sources</span></label>
+          <label class="rp-check" id="rp-w-onto"><input type="checkbox" id="rp-onto" checked><span id="rp-l-onto">Ontologie</span></label>
+        </div>
         <label hidden><span id="rp-l-lang">Berichtssprache</span><select class="select" id="rp-lang"></select></label>
         <label class="rp-full" hidden><span id="rp-l-author">Autor</span><input class="input" id="rp-author" maxlength="60" autocomplete="off"></label>
       </div>
@@ -6979,11 +6987,11 @@ dialog.report-dlg { position: fixed; }
   const dlg = $('report');
   const de = () => document.documentElement.lang !== 'en';
   const TXT = {
-    de: { lvl: 'Erwartete Stufe (optional)', lvlNone: '– keine –', lvlShort: 'Stufe', viaFocus: 'Fokus', lvls: { 'Not rated': 'Nicht bewertet', 'Observe': 'Beobachten', 'Evaluate': 'Prüfen', 'Take action': 'Jetzt handeln' },
+    de: { src: 'Sources (Qdrant-Records)', srcTip: 'Aus: keine Textstellen aus der Dokumentensammlung im Prompt.', onto2: 'Ontologie', ontoTip: 'Aus: keine Ontologie-Zeilen im Prompt.', ontoNone: 'Ontologie ist nicht eingerichtet (ONTOLOGY_URL in der .env).', srcOff: 'Sources abgewählt: keine Treffer aus Qdrant im Prompt.', lvl: 'Erwartete Stufe (optional)', lvlNone: '– keine –', lvlShort: 'Stufe', viaFocus: 'Fokus', onto: (o) => o.status === 'ok' ? 'Ontologie: ' + o.count + (o.count === 1 ? ' Zeile' : ' Zeilen') + ' im Prompt (zweite Quelle, keine Treffer)' : o.status === 'empty' ? 'Ontologie erreichbar, aber ohne Zeilen für diese Domäne. Nichts im Prompt.' : o.status === 'off' ? 'Ontologie abgewählt oder nicht eingerichtet. Keine Ontologie-Zeilen im Prompt.' : 'Ontologie nicht erreichbar. Der Prompt enthält keine Ontologie-Zeilen.', lvls: { 'Not rated': 'Nicht bewertet', 'Observe': 'Beobachten', 'Evaluate': 'Prüfen', 'Take action': 'Jetzt handeln' },
           copyFail: 'Der Browser hat das Kopieren blockiert. Im Tab „Prompt“ auf „Alles kopieren“ klicken.', again: 'Neu erzeugen', extra: 'Angereicherter Prompt', genAll: 'Alle erzeugen', confirmAll: (n) => 'Alle ' + n + ' Berichte neu erzeugen? Das sind bis zu ' + n + ' KI-Aufrufe und dauert einige Minuten.',
           loading: 'Gespeicherter Bericht wird geladen …', noneT: 'Noch kein Bericht', noneHelp: 'Für diese Domäne ist noch kein Bericht gespeichert. „Bericht erstellen“ erzeugt und speichert ihn.', noneSuffix: ' (noch kein Bericht)',
           created: 'Erstellt', recs: (n) => n + ' Treffer', stale: 'Der Prompt oder die Domänenwerte wurden seit diesem Bericht geändert. „Neu erzeugen“ aktualisiert ihn.', loadErr: 'Der gespeicherte Bericht konnte nicht geladen werden: ',
-          kinds: { focus: 'Zusatzbericht mit Fokus oder erwarteter Stufe. Er ersetzt den Standardbericht nicht.', test: 'Testbericht aus dem Beispielkontext, keine echten Daten für diese Domäne. Er ersetzt den Standardbericht nicht.', language: 'Bericht in einer anderen Sprache. Er ersetzt den Standardbericht nicht.', incomplete: 'Unvollständiger Bericht. Er ersetzt den Standardbericht nicht.' },
+          kinds: { focus: 'Zusatzbericht mit Fokus, erwarteter Stufe oder abgewählter Quelle. Er ersetzt den Standardbericht nicht.', test: 'Testbericht aus dem Beispielkontext, keine echten Daten für diese Domäne. Er ersetzt den Standardbericht nicht.', language: 'Bericht in einer anderen Sprache. Er ersetzt den Standardbericht nicht.', incomplete: 'Unvollständiger Bericht. Er ersetzt den Standardbericht nicht.' },
           jobRun: (d, n, c) => 'Berichte werden erzeugt: ' + d + ' von ' + n + ' fertig, gerade ' + c + ' …', jobDone: (ok, bad) => 'Erzeugung beendet: ' + ok + ' gespeichert, ' + bad + ' fehlgeschlagen.',
           title: 'Bericht erstellen', sub: 'RIDI Development Radar · Berichtsgenerator', hConfig: 'Konfiguration', hOut: 'Ergebnis', readyT: 'Bericht bereit', domain: 'Domäne', focus: 'Fokus (optional)', ctx: 'Kontext', lang: 'Berichtssprache', author: 'Autor', close: 'Schließen',
           prompt: 'Prompt ansehen', run: 'Bericht erstellen', tReport: 'Bericht', tPrompt: 'Prompt', tCtx: 'Kontext', ctxQ: 'Qdrant (live)', ctxS: 'Beispielkontext (Bericht Networking and Sensors)',
@@ -6992,11 +7000,11 @@ dialog.report-dlg { position: fixed; }
           sys: 'Systemprompt', usr: 'Nutzernachricht', all: 'Prompt kopieren', allHint: (n) => 'Systemprompt und Nutzernachricht mit den Records in die Zwischenablage kopieren.', cut: 'Die Antwort wurde abgeschnitten (Token-Limit). LLM_MAX_TOKENS erhöhen.',
           records: (n, s) => n + ' Treffer, Quelle: ' + s, none: 'Keine Treffer gefunden.', err: 'Fehler: ', noServer: (c) => 'Der Server kennt die Berichtsfunktion nicht (' + c + ').',
           noServerHelp: 'Der laufende Server ist noch die alte Version. Neue Dateien (server.py, report.py, Ordner prompts) übernehmen und neu starten: docker compose up --build. Prüfen: http://localhost:8000/api/report/config muss JSON zeigen.', ready: 'Prompt erstellt.', done: (m) => 'Fertig' + (m ? ' (' + m + ')' : '') + '.' },
-    en: { lvl: 'Expected level (optional)', lvlNone: '– none –', lvlShort: 'Level', viaFocus: 'Focus', lvls: { 'Not rated': 'Not rated', 'Observe': 'Observe', 'Evaluate': 'Evaluate', 'Take action': 'Take action' },
+    en: { src: 'Sources (Qdrant records)', srcTip: 'Off: no passages from the document collection in the prompt.', onto2: 'Ontology', ontoTip: 'Off: no ontology rows in the prompt.', ontoNone: 'The ontology is not set up (ONTOLOGY_URL in .env).', srcOff: 'Sources switched off: no records from Qdrant in the prompt.', lvl: 'Expected level (optional)', lvlNone: '– none –', lvlShort: 'Level', viaFocus: 'Focus', onto: (o) => o.status === 'ok' ? 'Ontology: ' + o.count + (o.count === 1 ? ' row' : ' rows') + ' in the prompt (second source, not records)' : o.status === 'empty' ? 'Ontology reachable, but no rows for this domain. Nothing in the prompt.' : o.status === 'off' ? 'Ontology switched off or not set up. No ontology rows in the prompt.' : 'Ontology not reachable. The prompt has no ontology rows.', lvls: { 'Not rated': 'Not rated', 'Observe': 'Observe', 'Evaluate': 'Evaluate', 'Take action': 'Take action' },
           copyFail: 'The browser blocked copying. Use “Copy all” in the Prompt tab.', again: 'Regenerate', extra: 'Enriched prompt', genAll: 'Generate all', confirmAll: (n) => 'Regenerate all ' + n + ' reports? This means up to ' + n + ' AI calls and takes several minutes.',
           loading: 'Loading stored report …', noneT: 'No report yet', noneHelp: 'No report is stored for this domain yet. “Generate Report” creates and stores it.', noneSuffix: ' (no report yet)',
           created: 'Created', recs: (n) => n + ' records', stale: 'The prompt or the domain settings have changed since this report. “Regenerate” updates it.', loadErr: 'The stored report could not be loaded: ',
-          kinds: { focus: 'Additional report with a focus or expected level. It does not replace the standard report.', test: 'Test report from the sample context, no real data for this domain. It does not replace the standard report.', language: 'Report in another language. It does not replace the standard report.', incomplete: 'Incomplete report. It does not replace the standard report.' },
+          kinds: { focus: 'Additional report with a focus, expected level or a source switched off. It does not replace the standard report.', test: 'Test report from the sample context, no real data for this domain. It does not replace the standard report.', language: 'Report in another language. It does not replace the standard report.', incomplete: 'Incomplete report. It does not replace the standard report.' },
           jobRun: (d, n, c) => 'Generating reports: ' + d + ' of ' + n + ' done, now ' + c + ' …', jobDone: (ok, bad) => 'Generation finished: ' + ok + ' saved, ' + bad + ' failed.',
           title: 'Generate Report', sub: 'RIDI Development Radar · Report Generator', hConfig: 'Report Configuration', hOut: 'Generated Output', readyT: 'Report ready', domain: 'Domain', focus: 'Focus (optional)', ctx: 'Context', lang: 'Report language', author: 'Author', close: 'Close',
           prompt: 'Show prompt', run: 'Generate Report', tReport: 'Report', tPrompt: 'Prompt', tCtx: 'Context', ctxQ: 'Qdrant (live)', ctxS: 'Sample context (Networking and Sensors report)',
@@ -7050,6 +7058,7 @@ dialog.report-dlg { position: fixed; }
   function applyText() {
     const t = T();
     $('rp-title').textContent = t.title; $('rp-subtitle').textContent = t.sub; $('rp-h-config').textContent = t.hConfig; $('rp-h-out').textContent = t.hOut; $('rp-l-domain').textContent = t.domain; $('rp-l-focus').textContent = t.focus; $('rp-l-ctx').textContent = t.ctx; $('rp-l-level').textContent = t.lvl;
+    $('rp-l-src').textContent = t.src; $('rp-l-onto').textContent = t.onto2; $('rp-w-src').title = t.srcTip;
     $('rp-l-lang').textContent = t.lang; $('rp-l-author').textContent = t.author; $('rp-close-t').textContent = t.close; $('rp-close').setAttribute('aria-label', t.close);
     $('rp-all').textContent = t.genAll;
     $('rp-t-report').textContent = t.tReport; $('rp-t-prompt').textContent = t.tPrompt; $('rp-t-context').textContent = t.tCtx;
@@ -7065,9 +7074,18 @@ dialog.report-dlg { position: fixed; }
     sel.innerHTML = cfg.domains.map((d) => `<option value="${esc(d.code)}">${esc(d.code)} · ${esc(de() ? d.label_de : d.name)}${stored() && overview && !overview[d.code] ? esc(t.noneSuffix) : ''}</option>`).join('');
     if (keep) sel.value = keep;
   }
+  // The ontology box is locked off while the server has no ontology; a sample context has no Qdrant records either way
+  const ontoOff = () => !$('rp-onto').checked && !$('rp-onto').disabled;
+  function syncChecks() {
+    const t = T(); const has = !!(cfg && cfg.ontology && cfg.ontology.configured);
+    const o = $('rp-onto'); if (cfg) { o.disabled = !has; if (!has) o.checked = false; }
+    $('rp-w-onto').classList.toggle('is-off', !!cfg && !has);
+    $('rp-w-onto').title = cfg && !has ? t.ontoNone : t.ontoTip;
+  }
   function updateButtons() {
     const t = T(); const ready = !!(cfg && cfg.llm.configured);
-    const additional = !!$('rp-focus').value.trim() || !!$('rp-level').value || $('rp-ctx').value === 'sample';
+    syncChecks();
+    const additional = !!$('rp-focus').value.trim() || !!$('rp-level').value || $('rp-ctx').value === 'sample' || !$('rp-src').checked || ontoOff();   // a source switched off: no standard report
     const exists = view.type === 'report' && view.meta.kind === 'standard' || !!(overview && overview[$('rp-domain').value]);
     $('rp-run-t').textContent = !stored() ? t.run : additional ? t.extra : exists ? t.again : t.run;
     const promptOnly = stored() && additional;   // focus, level or sample context: build the enriched prompt, no LLM call
@@ -7187,12 +7205,12 @@ dialog.report-dlg { position: fixed; }
       lab.textContent = ok ? t.copied : t.copyFail; setTimeout(() => { lab.textContent = t.all; }, ok ? 1500 : 4000);
     };
   }
-  function showContext(c) {
+  function showContext(c, o) {
     const t = T();
-    $('rp-p-context').innerHTML = `<p class="rp-hint">${esc(t.records(c.count, c.source === 'sample' ? t.ctxS : t.ctxQ))}</p>` + (c.records.length
+    $('rp-p-context').innerHTML = `<p class="rp-hint">${esc(c.source === 'none' ? t.srcOff : t.records(c.count, c.source === 'sample' ? t.ctxS : t.ctxQ))}</p>` + (o && o.status && o.status !== 'off' ? `<p class="rp-hint">${esc(t.onto(o))}</p>` : '') + (c.records.length
       ? '<div style="overflow-x:auto"><table class="rp-md" style="width:100%"><thead><tr><th>ID</th><th>chunk_id</th><th>Source</th><th>Category</th><th>Score</th><th>' + esc(t.viaFocus) + '</th></tr></thead><tbody>'
         + c.records.map((r) => `<tr><td>${esc(String(r.id))}</td><td>${esc(r.chunk_id || '')}</td><td>${esc(r.source || '')}</td><td>${esc(r.category || '')}</td><td>${r.score != null ? Number(r.score).toFixed(3) : ''}</td><td>${(r.via || []).includes('focus') ? '✓' : ''}</td></tr>`).join('') + '</tbody></table></div>'
-      : `<p>${esc(t.none)}</p>`);
+      : c.source === 'none' ? '' : `<p>${esc(t.none)}</p>`);
   }
   function showReport(v) {
     const t = T(); const box = $('rp-p-report'); const m = v.meta;
@@ -7220,7 +7238,7 @@ dialog.report-dlg { position: fixed; }
   }
   async function go(mode) {
     if (busy) return; busy = true; const t = T();
-    const body = { domain: $('rp-domain').value, focus: $('rp-focus').value, level: $('rp-level').value, language: cfg.language, context: $('rp-ctx').value, author: $('rp-author').value, mode };
+    const body = { domain: $('rp-domain').value, focus: $('rp-focus').value, level: $('rp-level').value, language: cfg.language, context: $('rp-ctx').value, sources: $('rp-src').checked, ontology: $('rp-onto').checked && !$('rp-onto').disabled, author: $('rp-author').value, mode };
     updateButtons(); status(t.working);
     try {
       const r = await fetch('/api/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -7228,7 +7246,7 @@ dialog.report-dlg { position: fixed; }
       if (!r.ok) throw new Error(res.error || String(r.status));
       if (mode === 'report' && stored()) loadOverview();
       if ($('rp-domain').value !== body.domain) { status(''); return; } // the user has moved on to another domain
-      lastVersion = res.prompt_version || ''; showPrompt(res.prompt); showContext(res.context);
+      lastVersion = res.prompt_version || ''; showPrompt(res.prompt); showContext(res.context, res.ontology);
       if (mode === 'report') {
         viewSeq++; promptNow = lastVersion;
         const meta = res.saved || { domain: body.domain, kind: '', created: new Date().toISOString(), prompt_version: lastVersion, model: res.model, record_count: res.context.count, focus: body.focus.trim(), truncated: res.truncated };
@@ -7261,12 +7279,14 @@ dialog.report-dlg { position: fixed; }
   }
   document.addEventListener('click', (ev) => { if (ev.target.closest('.seg-label, .seg')) setTimeout(syncChip, 150); }, true);
 
-  $('rp-run').addEventListener('click', () => go(stored() && ($('rp-focus').value.trim() || $('rp-level').value || $('rp-ctx').value === 'sample') ? 'prompt' : 'report'));
+  $('rp-run').addEventListener('click', () => go(stored() && ($('rp-focus').value.trim() || $('rp-level').value || $('rp-ctx').value === 'sample' || !$('rp-src').checked || ontoOff()) ? 'prompt' : 'report'));
   $('rp-all').addEventListener('click', generateAll);
   $('rp-domain').addEventListener('change', () => selectDomain());
   $('rp-focus').addEventListener('input', updateButtons);
   $('rp-level').addEventListener('change', updateButtons);
   $('rp-ctx').addEventListener('change', updateButtons);
+  $('rp-src').addEventListener('change', updateButtons);
+  $('rp-onto').addEventListener('change', updateButtons);
   $('rp-close').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', (ev) => { if (ev.target === dlg) dlg.close(); });
   for (const b of dlg.querySelectorAll('[data-tab]')) b.addEventListener('click', () => tab(b.dataset.tab));

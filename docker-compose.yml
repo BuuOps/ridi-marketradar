@@ -4,7 +4,7 @@
 #   docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
 services:
   datasources:
-    build: ${DATASOURCES_REPO:-https://github.com/DEINNAME/ridi-data-sources.git#main}
+    build: ${DATASOURCES_REPO:-https://github.com/BuuOps/ridi-data-sources.git#main}
     environment:
       HOST: 0.0.0.0
       PORT: 8001
@@ -28,6 +28,9 @@ services:
       REPORT_AUTHOR: ${REPORT_AUTHOR:-Marktradar}
       REPORT_LANGUAGE: ${REPORT_LANGUAGE:-English}
       REPORT_MODE: ${REPORT_MODE:-stored}
+      # Ontology (optional): empty = off. Docker Desktop: http://host.docker.internal:8100
+      ONTOLOGY_URL: ${ONTOLOGY_URL:-}
+      ONTOLOGY_API_KEY: ${ONTOLOGY_API_KEY:-}
     volumes:
       # Stored reports stay on this computer in ./data/reports (also after a rebuild).
       - ./data:/app/data

@@ -21,7 +21,8 @@ def kind_of(req, truncated, standard_language):
         return 'incomplete'
     if req['context'] != 'qdrant':
         return 'test'
-    if req['focus'] or req.get('level'):
+    # a focus, an expected level, or the ontology / the collection records switched off: an additional report
+    if req['focus'] or req.get('level') or req.get('sources') is False or req.get('ontology') is False:
         return 'focus'
     if req['language'] != standard_language:
         return 'language'
@@ -29,15 +30,16 @@ def kind_of(req, truncated, standard_language):
 
 
 class Generator:
-    def __init__(self, store, search_raw, standard_language):
+    def __init__(self, store, search_raw, standard_language, ontology_raw=None):
         self.store, self.search_raw, self.language = store, search_raw, standard_language
+        self.ontology_raw = ontology_raw      # None: no ontology configured
         self._guard = threading.Lock()
         self._job = {'running': False, 'total': 0, 'done': 0, 'current': None, 'results': [],
                      'started': None, 'finished': None}
 
     def create(self, req):
         """Runs report.run and stores a finished report. Prompt-only requests are not stored."""
-        res = report.run(req, self.search_raw)
+        res = report.run(req, self.search_raw, self.ontology_raw)
         res['saved'], res['save_error'] = None, None
         if req['mode'] != 'report':
             return res
@@ -51,6 +53,9 @@ class Generator:
             'context_source': res['context']['source'], 'focus': req['focus'], 'level': req.get('level') or '',
             'truncated': res['truncated'],
             'record_count': res['context']['count'],
+            'ontology_rows': res['ontology']['count'],
+            # which optional sources were asked for (false: switched off in the dialog)
+            'sources_requested': req.get('sources', True), 'ontology_requested': req.get('ontology', True),
             # all records that were sent to the LLM (the report text says which of them it used)
             'chunk_ids': [r['chunk_id'] for r in records if r.get('chunk_id')],
             # the records that the focus queries found (all of them, including those that were also found by the domain queries)
@@ -82,6 +87,7 @@ class Generator:
     def _one(self, code):
         cfg = report.public_config()
         req = {'domain': code, 'focus': '', 'level': '', 'language': self.language, 'context': 'qdrant', 'mode': 'report',
+               'ontology': True, 'sources': True,
                'author': cfg['author'], 'version': cfg['version'], 'top_k': 10}
         for _ in range(BUSY_TRIES):
             try:

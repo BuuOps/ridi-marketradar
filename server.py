@@ -12,6 +12,7 @@ import report_store
 
 ALLOWED_ORIGINS = (None, 'http://127.0.0.1:8000', 'http://localhost:8000')
 GENERATOR = None          # set in main: creates and stores reports
+ONTOLOGY_URL = ''         # set in main from ONTOLOGY_URL; empty = no ontology
 
 def standard_language():
     """The one language of the stored standard reports."""
@@ -39,6 +40,22 @@ def search_raw(q):
     )
     with build_opener(NoRedirect()).open(req, timeout=25) as response:
         return json.load(response).get('items', [])
+
+def ontology_raw(code):
+    """SPARQL JSON result of the ontology's query for one domain (read-only API of the ontology repo).
+    The queries come from the ontology itself (/api/v1/examples, tag `domain`), so they are edited there."""
+    headers = {'Accept': 'application/json', 'Content-Type': 'application/json'}
+    if os.getenv('ONTOLOGY_API_KEY'):
+        headers['X-API-Key'] = os.environ['ONTOLOGY_API_KEY']
+    opener = build_opener(NoRedirect())
+    with opener.open(Request(ONTOLOGY_URL + '/api/v1/examples?tag=domain', headers=headers), timeout=15) as r:
+        examples = json.load(r)
+    example = next((e for e in examples if code in (e.get('tags') or [])), None)
+    if not example:
+        return {}
+    body = json.dumps({'query': example['query'], 'limit': 100, 'timeout_ms': 10000}).encode()
+    with opener.open(Request(ONTOLOGY_URL + '/api/v1/query', data=body, headers=headers), timeout=25) as r:
+        return json.load(r)
 
 def search(q):
     points = search_raw(q)
@@ -147,6 +164,8 @@ class Handler(BaseHTTPRequestHandler):
                 'domain': b.get('domain'),
                 'focus': str(b.get('focus') or '').strip()[:300],
                 'level': str(b.get('level') or '').strip(),
+                'ontology': b.get('ontology') is not False,     # False: no ontology rows in the prompt
+                'sources': b.get('sources') is not False,       # False: no collection records (no Qdrant search)
                 'language': b.get('language') or standard_language(),
                 'context': b.get('context') or 'qdrant',
                 'mode': b.get('mode') or 'prompt',
@@ -190,6 +209,10 @@ if __name__ == '__main__':
     host = os.getenv('HOST', '0.0.0.0')
     port = int(os.getenv('PORT', '8000'))
     reports_dir = os.getenv('REPORTS_DIR') or str(Path(__file__).resolve().parent / 'data' / 'reports')
-    GENERATOR = report_jobs.Generator(report_store.FileReportStore(reports_dir), search_raw, standard_language())
-    print(f'MarktRadar listening on http://{host}:{port}; Data Sources: {DATA_SOURCES_URL}; reports: {reports_dir}', flush=True)
+    ONTOLOGY_URL = (os.environ.get('ONTOLOGY_URL') or '').strip().rstrip('/')
+    if ONTOLOGY_URL and (urlsplit(ONTOLOGY_URL).scheme not in ('http', 'https') or not urlsplit(ONTOLOGY_URL).hostname):
+        raise SystemExit('ONTOLOGY_URL must be a valid HTTP or HTTPS URL (or empty).')
+    GENERATOR = report_jobs.Generator(report_store.FileReportStore(reports_dir), search_raw, standard_language(),
+                                      ontology_raw if ONTOLOGY_URL else None)
+    print(f'MarktRadar listening on http://{host}:{port}; Data Sources: {DATA_SOURCES_URL}; reports: {reports_dir}; ontology: {ONTOLOGY_URL or "off"}', flush=True)
     ThreadingHTTPServer((host, port), Handler).serve_forever()
